@@ -25,7 +25,7 @@ Em banco existente, primeiro configure `ENVIO_AUTOMATICO_HABILITADO=false`, suba
 - Respostas definitivas não são repetidas. HTTP 429 permite nova tentativa; resposta ausente, 5xx ou aceite sem identificador são incertos.
 - O conteúdo é texto simples com nome do paciente, profissional e data/hora no fuso da clínica. Credenciais, destinatários e corpo da resposta do provedor não são registrados nos logs.
 
-O frontend não foi alterado nesta entrega: sua identificação visual de canais ainda precisa ser adaptada.
+A tela de Lembretes identifica o canal configurado e o canal de cada tentativa. O cadastro do paciente indica quando falta autorização para o canal de lembretes em uso.
 
 ## Validação
 
