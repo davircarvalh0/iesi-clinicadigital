@@ -80,10 +80,78 @@ export interface Consulta {
   pacienteCpf: string;
   pacienteTelefone: string;
   profissional: string;
+  profissionalId: string;
   especialidade: string;
   /** ISO 8601 com fuso. */
   inicio: string;
+  duracaoMinutos: number;
   status: StatusConsulta;
+  /** US-31: check-in na recepção (ISO), ou null se o paciente ainda não chegou. */
+  chegadaEm?: string | null;
+}
+
+/** US-31: pedido na fila de espera. */
+export interface PedidoEspera {
+  id: string;
+  idPaciente: string | null;
+  pacienteNome: string;
+  pacienteCpf: string;
+  pacienteTelefone: string;
+  especialidade: string;
+  /** null = qualquer profissional da especialidade. */
+  profissionalId: string | null;
+  /** AAAA-MM-DD, inclusive. */
+  desde: string;
+  ate: string;
+  observacao: string | null;
+  criadoEm: string;
+}
+
+export interface DadosPedidoEspera {
+  idPaciente?: string;
+  nome: string;
+  cpf: string;
+  telefone: string;
+  especialidade: string;
+  profissionalId?: string;
+  desde: string;
+  ate: string;
+  observacao?: string;
+}
+
+export type EstadoHorario = 'livre' | 'ocupado' | 'bloqueado';
+
+/** Um horário da grade do profissional (GET /consultas/grade). */
+export interface HorarioDaGrade {
+  inicio: string;
+  fim: string;
+  estado: EstadoHorario;
+  /** Só em `ocupado`: as consultas que tocam o horário. */
+  consultas?: string[];
+  /** Só em `bloqueado`: já começou ou o profissional está inativo. */
+  motivo?: 'passado' | 'inativo';
+}
+
+export interface GradeDoProfissional {
+  profissionalId: string;
+  profissional: string;
+  especialidade: string;
+  ativo: boolean;
+  duracaoConsultaMinutos: number;
+  dias: {
+    data: string;
+    /** Intervalos de disponibilidade do dia (HH:MM); vazio = sem atendimento. */
+    faixas: { inicio: string; fim: string }[];
+    horarios: HorarioDaGrade[];
+    totais: Record<EstadoHorario, number>;
+  }[];
+}
+
+export interface GradeAgenda {
+  data: string;
+  dias: number;
+  geradoEm: string;
+  profissionais: GradeDoProfissional[];
 }
 
 export interface DadosNovaConsulta {
@@ -94,6 +162,8 @@ export interface DadosNovaConsulta {
   profissional: string;
   especialidade: string;
   inicio: string;
+  /** US-31: a consulta atende a este pedido da fila de espera. */
+  idPedidoEspera?: string;
 }
 
 /** Linha da outbox (GET /eventos): sem CPF nem telefone. */

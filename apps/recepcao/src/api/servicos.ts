@@ -1,8 +1,8 @@
 import { chamar } from './cliente';
 import type {
   Atividade, Autorizacao, Canal, ConfiguracaoEnvio, Consulta, ConsultaPaciente, DadosNovaConsulta, Disponibilidade,
-  EdicaoPaciente, ErroNaFila, EstadoConsumo, EventoPublicado, HorariosDisponiveis, IntervaloDisponibilidade, Lembrete,
-  OrigemAutorizacao, PacienteDetalhado, PaginaLembretes, PaginaPacientes, Perfil, Profissional, ProfissionalPortal,
+  EdicaoPaciente, ErroNaFila, DadosPedidoEspera, EstadoConsumo, EventoPublicado, GradeAgenda, HorariosDisponiveis, IntervaloDisponibilidade, Lembrete,
+  OrigemAutorizacao, PacienteDetalhado, PedidoEspera, PaginaLembretes, PaginaPacientes, Perfil, Profissional, ProfissionalPortal,
   Reprocessamento, Trilha, Usuario, UsuarioListado,
 } from './tipos';
 
@@ -27,6 +27,15 @@ export const agendamento = {
     chamar<Consulta>(`/api/agendamento/consultas/${id(idConsulta)}`, { metodo: 'DELETE', prazoMs: 10_000 }),
   mudarSituacao: (idConsulta: string, status: 'confirmada' | 'concluida' | 'falta') =>
     chamar<Consulta>(`/api/agendamento/consultas/${id(idConsulta)}/status`, { metodo: 'PATCH', corpo: { status }, prazoMs: 10_000 }),
+  registrarChegada: (idConsulta: string, chegou: boolean) =>
+    chamar<Consulta>(`/api/agendamento/consultas/${id(idConsulta)}/chegada`, { metodo: 'PATCH', corpo: { chegou }, prazoMs: 10_000 }),
+  fila: (sinal?: AbortSignal) => chamar<PedidoEspera[]>('/api/agendamento/fila-espera', { sinal }),
+  filaCompativel: (profissionalId: string, data: string, sinal?: AbortSignal) =>
+    chamar<PedidoEspera[]>(`/api/agendamento/fila-espera/compativeis?${new URLSearchParams({ profissionalId, data })}`, { sinal }),
+  incluirNaFila: (dados: DadosPedidoEspera) => chamar<PedidoEspera>('/api/agendamento/fila-espera', { metodo: 'POST', corpo: dados, prazoMs: 10_000 }),
+  removerDaFila: (idPedido: string) => chamar<PedidoEspera>(`/api/agendamento/fila-espera/${id(idPedido)}`, { metodo: 'DELETE', prazoMs: 10_000 }),
+  grade: (data: string, dias: number, sinal?: AbortSignal) =>
+    chamar<GradeAgenda>(`/api/agendamento/consultas/grade?${new URLSearchParams({ data, dias: String(dias) })}`, { sinal }),
   profissionais: (sinal?: AbortSignal) => chamar<Profissional[]>('/api/agendamento/profissionais', { sinal }),
   cadastrarProfissional: (dados: { nome: string; especialidade: string }) =>
     chamar<Profissional>('/api/agendamento/profissionais', { metodo: 'POST', corpo: dados }),
