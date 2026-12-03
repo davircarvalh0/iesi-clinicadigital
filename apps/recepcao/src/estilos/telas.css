@@ -327,3 +327,12 @@
   .busca-cpf .botao { margin-top: 0; }
   .servicos { gap: 10px; }
 }
+
+/* Permissões individuais (Equipe e acessos) */
+.colunas + .colunas { margin-top: 20px; }
+.tabela__acao select { width: auto; min-width: 150px; }
+.tabela__acao .botao { margin-left: 8px; }
+.tabela td .selo { margin-top: 4px; }
+.opcoes-marcar { display: flex; flex-direction: column; gap: 8px; border: 0; padding: 0; margin: 0; }
+.opcoes-marcar__item { display: flex; align-items: flex-start; gap: 10px; cursor: pointer; }
+.opcoes-marcar__item input { margin-top: 3px; }

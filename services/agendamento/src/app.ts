@@ -2,7 +2,7 @@ import express from 'express';
 import { verificarSessaoRemota, type IdentidadeAcesso } from '@clinica/eventos';
 import { rotasConsultas, rotasPortal } from './consultas/rotas';
 import { rotasDemo } from './demo/rotas';
-import { permitir } from './http/acesso';
+import { exigir, somenteAdministradorEmTeste } from './http/acesso';
 import { tratarErros } from './http/erros';
 import { rotasIndicadores } from './indicadores/rotas';
 import { rotasEventos } from './outbox/rotas';
@@ -15,7 +15,7 @@ export function criarApp(identificar: (authorization: string | undefined) => Ide
   app.get('/saude', (_req, res) => {
     res.json({ servico: 'agendamento', status: 'ok' });
   });
-  // Autenticação aqui; cada rota declara os perfis que aceita (http/acesso.ts).
+  // Autenticação aqui; cada rota declara a ação da matriz de acesso que exige (http/acesso.ts).
   app.use(async (req, res, next) => {
     res.set('Cache-Control', 'no-store');
     let usuario: IdentidadeAcesso | null;
@@ -29,8 +29,8 @@ export function criarApp(identificar: (authorization: string | undefined) => Ide
   app.use('/consultas', rotasConsultas);
   app.use('/pacientes', rotasPortal);
   app.use('/indicadores', rotasIndicadores);
-  app.use('/eventos', permitir('administrador', 'recepcionista'), rotasEventos);
-  if (process.env.TEST_CONTROLS === 'true') app.use('/demo', permitir('administrador'), rotasDemo);
+  app.use('/eventos', exigir('integracao.verEventos'), rotasEventos);
+  if (process.env.TEST_CONTROLS === 'true') app.use('/demo', somenteAdministradorEmTeste, rotasDemo);
 
   app.use(tratarErros);
   return app;

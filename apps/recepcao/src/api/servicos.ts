@@ -1,16 +1,16 @@
 import { chamar } from './cliente';
 import type {
-  Atividade, Autorizacao, Canal, ConfiguracaoEnvio, Consulta, ConsultaPaciente, DadosNovaConsulta, Disponibilidade,
-  EdicaoPaciente, ErroNaFila, EstadoConsumo, EventoPublicado, HorariosDisponiveis, IntervaloDisponibilidade, Lembrete,
-  OrigemAutorizacao, PacienteDetalhado, PaginaLembretes, PaginaPacientes, Perfil, Profissional, ProfissionalPortal,
-  Reprocessamento, Trilha, Usuario, UsuarioListado,
+  Acao, Ajuste, Atividade, Autorizacao, Canal, ConfiguracaoEnvio, Consulta, ConsultaPaciente, DadosNovaConsulta, Delegaveis,
+  Disponibilidade, EdicaoPaciente, EntradaAuditoriaAcesso, ErroNaFila, EstadoConsumo, EventoPublicado, HorariosDisponiveis, IntervaloDisponibilidade, Lembrete,
+  OrigemAutorizacao, PacienteDetalhado, PaginaLembretes, PaginaPacientes, Perfil, Permissoes, PermissoesDaConta, Profissional, ProfissionalPortal,
+  Reprocessamento, Trilha, UsuarioListado, UsuarioSessao,
 } from './tipos';
 
 const id = encodeURIComponent;
 
 export const acesso = {
   entrar: (email: string, senha: string) =>
-    chamar<{ usuario: Usuario; token: string }>('/api/cadastro/usuarios/login', { metodo: 'POST', corpo: { email, senha } }),
+    chamar<{ usuario: UsuarioSessao; token: string }>('/api/cadastro/usuarios/login', { metodo: 'POST', corpo: { email, senha } }),
   sair: () => chamar<unknown>('/api/cadastro/usuarios/logout', { metodo: 'POST' }),
   recuperarSenha: (email: string) =>
     chamar<{ mensagem: string }>('/api/cadastro/usuarios/recuperar-senha', { metodo: 'POST', corpo: { email } }),
@@ -65,6 +65,22 @@ export const cadastro = {
     chamar<UsuarioListado>('/api/cadastro/usuarios/minha-conta', { metodo: 'PATCH', corpo: dados }),
   trocarSenha: (senhaAtual: string, novaSenha: string) =>
     chamar<unknown>('/api/cadastro/usuarios/minha-conta/senha', { metodo: 'PATCH', corpo: { senhaAtual, novaSenha } }),
+  /** O que a própria conta pode fazer agora, com as permissões individuais: a sessão aberta se atualiza por aqui. */
+  minhasPermissoes: (sinal?: AbortSignal) =>
+    chamar<{ permissoes: Permissoes | null }>('/api/cadastro/usuarios/minha-conta/permissoes', { sinal, prazoMs: 5000 }),
+  permissoesUsuario: (idUsuario: string, sinal?: AbortSignal) =>
+    chamar<PermissoesDaConta>(`/api/cadastro/usuarios/${id(idUsuario)}/permissoes`, { sinal }),
+  /** Conceder (`equipe`/`proprios`) ou revogar (`negado`) uma ação na conta. */
+  ajustarPermissao: (idUsuario: string, acao: Acao, ajuste: Ajuste) =>
+    chamar<PermissoesDaConta>(`/api/cadastro/usuarios/${id(idUsuario)}/permissoes/${id(acao)}`, { metodo: 'PUT', corpo: { ajuste } }),
+  restaurarPermissao: (idUsuario: string, acao: Acao) =>
+    chamar<PermissoesDaConta>(`/api/cadastro/usuarios/${id(idUsuario)}/permissoes/${id(acao)}`, { metodo: 'DELETE' }),
+  auditoriaUsuario: (idUsuario: string, sinal?: AbortSignal) =>
+    chamar<EntradaAuditoriaAcesso[]>(`/api/cadastro/usuarios/${id(idUsuario)}/auditoria`, { sinal }),
+  auditoriaAcesso: (sinal?: AbortSignal) => chamar<EntradaAuditoriaAcesso[]>('/api/cadastro/usuarios/auditoria/acesso?limite=50', { sinal }),
+  delegaveis: (sinal?: AbortSignal) => chamar<Delegaveis>('/api/cadastro/usuarios/permissoes/delegaveis', { sinal }),
+  definirDelegaveis: (acoes: Acao[]) =>
+    chamar<{ acoes: Acao[] }>('/api/cadastro/usuarios/permissoes/delegaveis', { metodo: 'PUT', corpo: { acoes } }),
 };
 
 /** US-27: rotas que só o perfil paciente usa — a própria consulta, nunca a de outro paciente. */

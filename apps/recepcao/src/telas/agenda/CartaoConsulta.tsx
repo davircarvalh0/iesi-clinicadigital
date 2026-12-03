@@ -1,6 +1,8 @@
 import { Bell, BellOff, CalendarClock, Check, CircleHelp, Clock, Link2Off, X } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
+import { pode } from '../../app/permissoes';
+import { useUsuario } from '../../app/sessao';
 import type { Consulta, Lembrete } from '../../api/tipos';
 import { dataHora, hora, horaSeg } from '../../dominio/datas';
 import { telefone } from '../../dominio/documentos';
@@ -28,6 +30,7 @@ export function CartaoConsulta({ consulta: c, lembrete, frescorLembretes, cancel
   const jaComecou = new Date(c.inicio) <= new Date();
   const semLeitura = desconhecido(frescorLembretes);
   const pendencia = semLeitura ? null : pendenciaDe(c, lembrete);
+  const usuario = useUsuario();
   const travado = cancelamento?.fase === 'enviando' || cancelamento?.fase === 'incerto'
     || situacao?.fase === 'enviando' || situacao?.fase === 'incerto';
 
@@ -66,15 +69,17 @@ export function CartaoConsulta({ consulta: c, lembrete, frescorLembretes, cancel
 
         {ativa && (
           <div className="consulta__acoes">
-            <button type="button" className="botao botao--quieto" onClick={aoRemarcar} disabled={travado}>
-              <CalendarClock size={16} aria-hidden="true" /> Remarcar
-            </button>
-            {c.status === 'agendada' && !jaComecou && (
+            {pode(usuario, 'consulta.remarcar') && (
+              <button type="button" className="botao botao--quieto" onClick={aoRemarcar} disabled={travado}>
+                <CalendarClock size={16} aria-hidden="true" /> Remarcar
+              </button>
+            )}
+            {c.status === 'agendada' && !jaComecou && pode(usuario, 'consulta.confirmar') && (
               <button type="button" className="botao botao--quieto" onClick={() => aoMudarSituacao('confirmada')} disabled={travado}>
                 <Check size={16} aria-hidden="true" /> Confirmar
               </button>
             )}
-            {jaComecou && (
+            {jaComecou && pode(usuario, 'consulta.registrarAtendimento') && (
               <>
                 <button type="button" className="botao botao--quieto" onClick={() => setConfirmando('concluida')} disabled={travado}>
                   <Check size={16} aria-hidden="true" /> Concluída
@@ -84,9 +89,11 @@ export function CartaoConsulta({ consulta: c, lembrete, frescorLembretes, cancel
                 </button>
               </>
             )}
-            <button type="button" className="botao botao--quieto botao--texto-perigo" onClick={() => setConfirmando('cancelar')} disabled={travado}>
-              <X size={16} aria-hidden="true" /> {cancelamento?.fase === 'enviando' ? 'Cancelando…' : 'Cancelar'}
-            </button>
+            {pode(usuario, 'consulta.cancelar') && (
+              <button type="button" className="botao botao--quieto botao--texto-perigo" onClick={() => setConfirmando('cancelar')} disabled={travado}>
+                <X size={16} aria-hidden="true" /> {cancelamento?.fase === 'enviando' ? 'Cancelando…' : 'Cancelar'}
+              </button>
+            )}
           </div>
         )}
       </article>

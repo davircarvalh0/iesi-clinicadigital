@@ -3,6 +3,7 @@ import { ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { useLeitura } from '../../app/leitura';
+import { pode } from '../../app/permissoes';
 import { useUsuario } from '../../app/sessao';
 import { agendamento, notificacao } from '../../api/servicos';
 import type { Consulta, Lembrete } from '../../api/tipos';
@@ -67,7 +68,7 @@ export function TelaAgenda() {
       <CabecalhoTela
         titulo="Agenda"
         descricao={`${saudacao()}, ${usuario.nome.split(' ')[0]}. ${diaPorExtenso()}.`}
-        acoes={<button type="button" className="botao botao--primario" onClick={() => setNova(true)}><Plus size={18} aria-hidden="true" /> Nova consulta</button>}
+        acoes={pode(usuario, 'consulta.agendar') && <button type="button" className="botao botao--primario" onClick={() => setNova(true)}><Plus size={18} aria-hidden="true" /> Nova consulta</button>}
       />
 
       <nav className="semana" aria-label="Dias da semana">

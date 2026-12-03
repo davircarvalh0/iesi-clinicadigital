@@ -1,14 +1,12 @@
 import { Activity, Bell, CalendarDays, LogOut, Menu, Radio, ServerCog, User, UserCog, Users } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router';
-import { RECEPCAO } from '../app/perfis';
+import { NOME_PERFIL, pode, TELAS } from '../app/permissoes';
 import { useLeitura } from '../app/leitura';
 import { useSessao, useUsuario } from '../app/sessao';
 import { saude, type NomeServico } from '../api/servicos';
 import { DialogoMinhaConta } from './DialogoMinhaConta';
 import { PainelIntegracao } from './PainelIntegracao';
-
-const NOME_PERFIL = { administrador: 'Administração', recepcionista: 'Recepção', profissional: 'Profissional', paciente: 'Paciente' } as const;
 
 function lerPreferencia(): boolean {
   try { return localStorage.getItem('clinica.integracao') === 'aberta'; } catch { return false; }
@@ -18,7 +16,8 @@ export function Estrutura() {
   const usuario = useUsuario();
   const { sair } = useSessao();
   const local = useLocation();
-  const recepcao = RECEPCAO.includes(usuario.perfil);
+  // Saúde dos serviços e eventos ao vivo: para quem acompanha a integração.
+  const recepcao = TELAS.integracao(usuario);
   const [integracao, setIntegracao] = useState(lerPreferencia);
   const [menuAberto, setMenuAberto] = useState(false);
   const [minhaConta, setMinhaConta] = useState(false);
@@ -41,16 +40,16 @@ export function Estrutura() {
         </div>
 
         <nav className="navegacao" aria-label="Principal">
-          {recepcao && <>
-            <Item para="/agenda" icone={<CalendarDays size={19} />}>Agenda</Item>
-            <Item para="/pacientes" icone={<Users size={19} />}>Pacientes</Item>
-            <Item para="/lembretes" icone={<Bell size={19} />}>Lembretes</Item>
-          </>}
-          {usuario.perfil === 'profissional' && <Item para="/minha-agenda" icone={<CalendarDays size={19} />}>Minha agenda</Item>}
-          {usuario.perfil === 'administrador' && <>
-            <p className="navegacao__grupo">Administração</p>
-            <Item para="/administracao/equipe" icone={<UserCog size={19} />}>Equipe e acessos</Item>
-            <Item para="/administracao/operacao" icone={<ServerCog size={19} />}>Operação</Item>
+          {TELAS.agenda(usuario) && <Item para="/agenda" icone={<CalendarDays size={19} />}>Agenda</Item>}
+          {TELAS.pacientes(usuario) && <Item para="/pacientes" icone={<Users size={19} />}>Pacientes</Item>}
+          {TELAS.lembretes(usuario) && <Item para="/lembretes" icone={<Bell size={19} />}>Lembretes</Item>}
+          {TELAS.minhaAgenda(usuario) && <Item para="/minha-agenda" icone={<CalendarDays size={19} />}>Minha agenda</Item>}
+          {(TELAS.equipe(usuario) || TELAS.operacao(usuario)) && <>
+            <p className="navegacao__grupo">{usuario.perfil === 'administrador' ? 'Administração' : 'Gestão'}</p>
+            {TELAS.equipe(usuario) && (
+              <Item para="/administracao/equipe" icone={<UserCog size={19} />}>{pode(usuario, 'funcionario.gerenciar') ? 'Equipe e acessos' : 'Profissionais'}</Item>
+            )}
+            {TELAS.operacao(usuario) && <Item para="/administracao/operacao" icone={<ServerCog size={19} />}>Operação</Item>}
           </>}
         </nav>
 

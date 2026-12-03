@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CheckCircle2, Clock, Pencil, Search } from 'lucide-react';
 import { useRef, useState, type FormEvent } from 'react';
+import { NOME_PERFIL, pode } from '../../app/permissoes';
 import { useSessao, useUsuario } from '../../app/sessao';
 import { motivo, statusDe } from '../../api/cliente';
 import { agendamento, cadastro } from '../../api/servicos';
@@ -8,22 +9,41 @@ import type { PacienteDetalhado, Perfil, Profissional, UsuarioListado } from '..
 import { cpfCompleto, mascararCpfDigitado, soDigitos, telefone } from '../../dominio/documentos';
 import { Aviso, CabecalhoTela, Campo, Carregando, Confirmacao, Selo, Sobreposicao } from '../../ui/componentes';
 import { GavetaDisponibilidade } from './GavetaDisponibilidade';
+import { AcoesDelegaveis, BotaoPermissoes, DialogoPermissoes, PermissoesDaEquipe, TrilhaAcesso } from './PermissoesIndividuais';
 
-const NOME_PERFIL: Record<Perfil, string> = { administrador: 'Administração', recepcionista: 'Recepção', profissional: 'Profissional', paciente: 'Paciente' };
-
+/**
+ * Cada seção aparece conforme a matriz de acesso: o gerente cuida dos profissionais e ajusta as permissões
+ * individuais da equipe (o que o administrador liberou); o administrador cuida das contas e do que o gerente delega.
+ */
 export function TelaEquipe() {
+  const eu = useUsuario();
+  const profissionais = pode(eu, 'profissional.gerenciar');
+  const acessos = pode(eu, 'funcionario.gerenciar');
+  const ajustes = pode(eu, 'funcionario.ajustarPermissoes');
+  const comAcessos = acessos || ajustes;
   return (
     <div className="tela">
-      <CabecalhoTela titulo="Equipe e acessos" descricao="Profissionais que atendem na clínica e as pessoas que podem entrar no sistema." />
-      <div className="colunas colunas--iguais">
-        <Profissionais />
-        <Usuarios />
+      <CabecalhoTela
+        titulo={comAcessos ? 'Equipe e acessos' : 'Profissionais'}
+        descricao={acessos ? 'Profissionais que atendem na clínica, as pessoas que podem entrar no sistema e o que cada uma pode fazer.'
+          : ajustes ? 'Profissionais que atendem na clínica e as permissões individuais da equipe.'
+          : 'Profissionais que atendem na clínica e seus horários.'}
+      />
+      <div className={profissionais && comAcessos ? 'colunas colunas--iguais' : undefined}>
+        {profissionais && <Profissionais disponibilidade={pode(eu, 'profissional.definirDisponibilidade')} />}
+        {acessos ? <Usuarios ajustes={ajustes} /> : ajustes && <PermissoesDaEquipe />}
       </div>
+      {acessos && (
+        <div className="colunas colunas--iguais">
+          <AcoesDelegaveis />
+          <TrilhaAcesso />
+        </div>
+      )}
     </div>
   );
 }
 
-function Profissionais() {
+function Profissionais({ disponibilidade }: { disponibilidade: boolean }) {
   const cliente = useQueryClient();
   const lista = useQuery({ queryKey: ['profissionais'], queryFn: ({ signal }) => agendamento.profissionais(signal) });
   const [nome, setNome] = useState('');
@@ -67,9 +87,11 @@ function Profissionais() {
               <button type="button" className="botao botao--quieto botao--icone" onClick={() => setEditando(p)} aria-label={`Editar ${p.nome}`}>
                 <Pencil size={15} aria-hidden="true" />
               </button>
-              <button type="button" className="botao botao--quieto botao--icone" onClick={() => setConfigurando(p)} aria-label={`Horários de ${p.nome}`}>
-                <Clock size={15} aria-hidden="true" />
-              </button>
+              {disponibilidade && (
+                <button type="button" className="botao botao--quieto botao--icone" onClick={() => setConfigurando(p)} aria-label={`Horários de ${p.nome}`}>
+                  <Clock size={15} aria-hidden="true" />
+                </button>
+              )}
               <button type="button" className="botao botao--quieto" disabled={definirStatus.isPending}
                 onClick={() => (p.ativo ? setDesativando(p) : definirStatus.mutate({ id: p.id, ativo: true }))}>
                 {p.ativo ? 'Desativar' : 'Ativar'}
@@ -152,7 +174,7 @@ function DialogoEditarProfissional({ profissional, aoFechar, aoSalvo }: { profis
   );
 }
 
-function Usuarios() {
+function Usuarios({ ajustes }: { ajustes: boolean }) {
   const cliente = useQueryClient();
   const eu = useUsuario();
   const { atualizarUsuario } = useSessao();
@@ -162,6 +184,7 @@ function Usuarios() {
   const [buscaPaciente, setBuscaPaciente] = useState<BuscaPaciente>({ estado: 'inicial' });
   const [aviso, setAviso] = useState<{ tom: 'ok' | 'perigo'; texto: string } | null>(null);
   const [editando, setEditando] = useState<UsuarioListado | null>(null);
+  const [permissoes, setPermissoes] = useState<UsuarioListado | null>(null);
   const [desativando, setDesativando] = useState<UsuarioListado | null>(null);
   const [erroDesativar, setErroDesativar] = useState<string | null>(null);
   const pedidoCpf = useRef<AbortController | null>(null);
@@ -239,7 +262,7 @@ function Usuarios() {
           <li key={u.id}>
             <strong>{u.nome}</strong>
             <span>{u.email}</span>
-            <Selo tom={u.perfil === 'administrador' ? 'marca' : u.perfil === 'profissional' ? 'info' : 'neutro'}>
+            <Selo tom={u.perfil === 'administrador' || u.perfil === 'gerente' ? 'marca' : u.perfil === 'profissional' ? 'info' : 'neutro'}>
               {NOME_PERFIL[u.perfil]}{u.perfil === 'profissional' && nomeProfissional(u.profissionalId) ? `: ${nomeProfissional(u.profissionalId)}` : ''}
             </Selo>
             <div className="lista-simples__acoes">
@@ -247,6 +270,7 @@ function Usuarios() {
               <button type="button" className="botao botao--quieto botao--icone" onClick={() => setEditando(u)} aria-label={`Editar ${u.nome}`}>
                 <Pencil size={15} aria-hidden="true" />
               </button>
+              {ajustes && <BotaoPermissoes usuario={u} aoAbrir={setPermissoes} />}
               <button type="button" className="botao botao--quieto"
                 disabled={(definirStatus.isPending && definirStatus.variables?.id === u.id) || (u.ativo && u.id === eu.id)}
                 title={u.ativo && u.id === eu.id ? 'Você não pode desativar a própria conta.' : undefined}
@@ -263,6 +287,7 @@ function Usuarios() {
           <select value={form.perfil} onChange={(e) => mudarPerfil(e.target.value as Perfil)}>
             <option value="recepcionista">Recepção</option>
             <option value="profissional">Profissional</option>
+            <option value="gerente">Gerência</option>
             <option value="administrador">Administração</option>
             <option value="paciente">Paciente</option>
           </select>
@@ -323,11 +348,12 @@ function Usuarios() {
           aoSalvo={(u) => {
             setEditando(null);
             // A própria conta: reflete o nome novo na sessão, senão a barra lateral fica com o nome antigo.
-            if (u.id === eu.id) atualizarUsuario({ id: u.id, nome: u.nome, perfil: u.perfil, profissionalId: u.profissionalId });
+            if (u.id === eu.id) atualizarUsuario({ nome: u.nome });
             void cliente.invalidateQueries({ queryKey: ['usuarios'] });
           }}
         />
       )}
+      {permissoes && <DialogoPermissoes usuario={permissoes} aoFechar={() => setPermissoes(null)} />}
       {desativando && (
         <Confirmacao
           titulo={`Desativar o acesso de ${desativando.nome}?`}
@@ -384,6 +410,7 @@ function DialogoEditarUsuario({ usuario, profissionais, aoFechar, aoSalvo }: {
               <select value={perfil} onChange={(e) => setPerfil(e.target.value as Exclude<Perfil, 'paciente'>)}>
                 <option value="recepcionista">Recepção</option>
                 <option value="profissional">Profissional</option>
+                <option value="gerente">Gerência</option>
                 <option value="administrador">Administração</option>
               </select>
             </Campo>

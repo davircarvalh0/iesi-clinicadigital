@@ -1,5 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
+import { pode } from '../../app/permissoes';
+import { useUsuario } from '../../app/sessao';
 import { motivo, statusDe } from '../../api/cliente';
 import { notificacao } from '../../api/servicos';
 import type { LembreteNoPainel, Trilha } from '../../api/tipos';
@@ -36,6 +38,7 @@ export function GavetaTrilha({ lembrete, aoFechar }: { lembrete: LembreteNoPaine
     refetchInterval: 4000,
   });
   const t = trilha.data;
+  const podeResolver = pode(useUsuario(), 'lembrete.resolver');
   const status = t?.lembrete.status ?? lembrete.status;
   const decidir = status === 'incerto' && !(t?.lembrete.incertoResolvidoEm ?? lembrete.incertoResolvidoEm);
 
@@ -54,7 +57,7 @@ export function GavetaTrilha({ lembrete, aoFechar }: { lembrete: LembreteNoPaine
         </dl>
       </div>
 
-      {decidir && <DecisaoIncerto idConsulta={lembrete.idConsulta} />}
+      {decidir && podeResolver && <DecisaoIncerto idConsulta={lembrete.idConsulta} />}
 
       <h3 className="trilha-titulo">O que aconteceu</h3>
       {trilha.isPending && <Carregando texto="Carregando a trilha…" />}
