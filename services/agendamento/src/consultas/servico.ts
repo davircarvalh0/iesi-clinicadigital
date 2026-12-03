@@ -1,6 +1,8 @@
 import { criarEnvelope, idCorrelacaoConsulta, type PayloadConsulta, type TipoEventoConsulta } from '@clinica/eventos';
 import type { Consulta, Prisma } from '../../generated/prisma';
+import { noFusoDaClinica } from '../agenda/horario';
 import { ORIGEM } from '../config';
+import { atenderNaTransacao } from '../fila/servico';
 import { prisma } from '../db';
 import { ErroHttp } from '../http/erros';
 import type { NovaConsulta, Remarcacao } from './validacao';
@@ -12,7 +14,7 @@ export function listarConsultas(profissionalId?: string) {
 /** US-28: situações em que a consulta ainda vai acontecer (pode ser remarcada, cancelada, encerrada). */
 export const SITUACOES_ATIVAS = ['agendada', 'confirmada'] as const;
 /** Ocupam o horário do profissional: tudo, menos cancelada. */
-const SITUACOES_QUE_OCUPAM = ['agendada', 'confirmada', 'concluida', 'falta'] as const;
+export const SITUACOES_QUE_OCUPAM = ['agendada', 'confirmada', 'concluida', 'falta'] as const;
 
 /**
  * US-26: recusa a consulta que se sobrepõe a outra ativa do mesmo profissional.
@@ -56,6 +58,7 @@ export function agendar(dados: NovaConsulta): Promise<Consulta> {
         duracaoMinutos: profissional.duracaoConsultaMinutos,
       },
     });
+    if (dados.idPedidoEspera) await atenderNaTransacao(tx, dados.idPedidoEspera, consulta, profissional);
     await registrarEvento(tx, 'consulta.agendada', consulta);
     return consulta;
   });
@@ -68,7 +71,7 @@ export function remarcar(id: string, dados: Remarcacao): Promise<Consulta> {
     const consulta = await tx.consulta.update({
       where: { id },
       // A confirmação era para o horário antigo: volta a agendada (US-28).
-      data: { inicio: dados.inicio, sequencia: { increment: 1 }, status: 'agendada', confirmadaEm: null, confirmadaPor: null },
+      data: { inicio: dados.inicio, sequencia: { increment: 1 }, status: 'agendada', confirmadaEm: null, confirmadaPor: null, chegadaEm: null },
     });
     await registrarEvento(tx, 'consulta.reagendada', consulta);
     return consulta;
@@ -115,6 +118,7 @@ export async function aplicarSituacao(tx: Prisma.TransactionClient, id: string, 
     return tx.consulta.update({ where: { id }, data: { status: 'confirmada', confirmadaEm: agora, confirmadaPor: origem } });
   }
   if (atual.inicio > agora) throw new ErroHttp(409, 'Só dá para registrar presença ou falta depois do início da consulta.');
+  if (nova === 'falta' && atual.chegadaEm) throw new ErroHttp(409, 'O paciente fez check-in: desfaça a chegada antes de registrar falta.');
   return tx.consulta.update({ where: { id }, data: { status: nova, encerradaEm: agora } });
 }
 
@@ -144,4 +148,18 @@ function paraPayload(c: Consulta): PayloadConsulta {
     inicio: c.inicio.toISOString(),
     sequencia: c.sequencia,
   };
+}
+
+/**
+ * US-31: check-in. Registra (ou desfaz) a chegada do paciente à recepção no dia da consulta.
+ * Não muda a situação: a consulta continua agendada/confirmada até ser concluída. Registrar de novo não muda o horário.
+ */
+export function registrarChegada(id: string, chegou: boolean, agora = new Date()): Promise<Consulta> {
+  return prisma.$transaction(async (tx) => {
+    const atual = await buscarAtiva(tx, id);
+    if (!chegou) return atual.chegadaEm ? tx.consulta.update({ where: { id }, data: { chegadaEm: null } }) : atual;
+    if (atual.chegadaEm) return atual;
+    if (noFusoDaClinica(atual.inicio).data !== noFusoDaClinica(agora).data) throw new ErroHttp(409, 'O check-in só pode ser feito no dia da consulta.');
+    return tx.consulta.update({ where: { id }, data: { chegadaEm: agora } });
+  });
 }

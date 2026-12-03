@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { prisma } from '../db';
 import { permitir, usuarioDe } from '../http/acesso';
 import { ErroHttp } from '../http/erros';
-import { esquemaHorarios, horariosDisponiveis } from './horarios';
+import { esquemaGrade, esquemaHorarios, gradeDaAgenda, horariosDisponiveis } from './horarios';
 import { confirmarPeloPaciente, esquemaSolicitacao, minhasConsultas, paraPaciente, solicitar } from './portal';
 import * as servico from './servico';
 import { esquemaNovaConsulta, esquemaRemarcacao } from './validacao';
@@ -20,6 +20,13 @@ rotasConsultas.get('/', permitir('administrador', 'recepcionista', 'profissional
 // Rotas fixas antes de '/:id' para não serem lidas como identificador.
 rotasConsultas.get('/horarios-disponiveis', permitir('administrador', 'recepcionista', 'paciente'), async (req, res) => {
   res.json(await horariosDisponiveis(esquemaHorarios.parse(req.query)));
+});
+
+/** Agenda da clínica: horários livres, ocupados e bloqueados. O profissional só vê a própria grade. */
+rotasConsultas.get('/grade', permitir('administrador', 'recepcionista', 'profissional'), async (req, res) => {
+  const filtro = esquemaGrade.parse(req.query);
+  const usuario = usuarioDe(res);
+  res.json(await gradeDaAgenda(usuario.perfil === 'profissional' ? { ...filtro, profissionalId: usuario.profissionalId! } : filtro));
 });
 
 rotasConsultas.post('/solicitar', permitir('paciente'), async (req, res) => {
@@ -57,6 +64,12 @@ rotasConsultas.patch('/:id/status', permitir('administrador', 'recepcionista', '
     if (status === 'confirmada') throw new ErroHttp(403, 'A confirmação é feita pela recepção ou pelo paciente.');
   }
   res.json(await servico.mudarSituacao(id(req.params.id), status));
+});
+
+/** US-31: check-in na recepção ({ chegou: true }) ou desfazer ({ chegou: false }). */
+rotasConsultas.patch('/:id/chegada', equipe, async (req, res) => {
+  const { chegou } = z.object({ chegou: z.boolean('Informe se o paciente chegou.') }).strict().parse(req.body);
+  res.json(await servico.registrarChegada(id(req.params.id), chegou));
 });
 
 rotasConsultas.patch('/:id/confirmar', permitir('paciente'), async (req, res) => {

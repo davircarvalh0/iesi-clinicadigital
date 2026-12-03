@@ -1,6 +1,7 @@
 import express from 'express';
 import { verificarSessaoRemota, type IdentidadeAcesso } from '@clinica/eventos';
 import { rotasConsultas, rotasPortal } from './consultas/rotas';
+import { rotasFila } from './fila/rotas';
 import { rotasDemo } from './demo/rotas';
 import { permitir } from './http/acesso';
 import { tratarErros } from './http/erros';
@@ -28,6 +29,7 @@ export function criarApp(identificar: (authorization: string | undefined) => Ide
   app.use('/profissionais', rotasProfissionais);
   app.use('/consultas', rotasConsultas);
   app.use('/pacientes', rotasPortal);
+  app.use('/fila-espera', rotasFila);
   app.use('/indicadores', rotasIndicadores);
   app.use('/eventos', permitir('administrador', 'recepcionista'), rotasEventos);
   if (process.env.TEST_CONTROLS === 'true') app.use('/demo', permitir('administrador'), rotasDemo);
