@@ -178,6 +178,16 @@ chamada ao canal com o desfecho ([docs/US-13.md](docs/US-13.md)). O topo da tela
 não responder depois do pedido, o lembrete fica **sem confirmação**. Ele não é repetido sozinho: a recepção decide na
 trilha entre reenviar ou manter sem reenvio, e a decisão fica registrada ([docs/US-15.md](docs/US-15.md)).
 
+## Agenda da clínica (US-31)
+
+Em **Agenda**, alterne entre **Dia**, **Semana** e **Turno** e filtre por especialidade, profissional e situação (o filtro fica
+na URL). A grade **Horários** mostra, a partir da disponibilidade de cada profissional, os horários livres, ocupados e
+bloqueados; clicar num horário livre abre *Nova consulta* já preenchida. A visão do turno destaca a próxima consulta,
+pacientes na recepção, confirmações pendentes, atrasados, cancelamentos e faltas, com as ações na própria lista.
+No dia da consulta, **Chegou** registra o check-in. Em **Fila de espera**, a recepção guarda quem quer um horário; ao clicar num
+horário livre, a nova consulta mostra quem aceita aquele profissional e dia, e o pedido sai da fila ao agendar. Detalhes e
+contratos em [docs/US-31.md](docs/US-31.md).
+
 ## Defesa (US-24)
 
 `npm run demo:ensaio` confere, no ambiente no ar, os cinco resultados demonstráveis do Product Goal: vínculo mestre e
