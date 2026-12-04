@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { prisma } from '../db';
+import { exigir } from '../http/acesso';
 
 export const rotasAtividades = Router();
 
@@ -13,7 +14,7 @@ const esquemaLimite = z.object({
 });
 
 // GET /atividades?limite=30
-rotasAtividades.get('/', async (req, res) => {
+rotasAtividades.get('/', exigir('lembrete.ver'), async (req, res) => {
   const { limite } = esquemaLimite.parse(req.query);
   res.json(await prisma.atividade.findMany({ orderBy: { ocorridoEm: 'desc' }, take: limite }));
 });

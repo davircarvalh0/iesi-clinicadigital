@@ -1,6 +1,8 @@
 import { keepPreviousData } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useLeitura } from '../../app/leitura';
+import { podeNaEquipe } from '../../app/permissoes';
+import { useUsuario } from '../../app/sessao';
 import { notificacao, type FiltroPainel } from '../../api/servicos';
 import type { ConfiguracaoEnvio, LembreteNoPainel, StatusLembrete } from '../../api/tipos';
 import { dataHora, hoje, hora, nomeDoDia, chaveDia, somarDias } from '../../dominio/datas';
@@ -22,6 +24,7 @@ export function intervalo(periodo: Periodo, dia = hoje()): { de?: string; ate?: 
 }
 
 export function TelaLembretes() {
+  const podeResolver = podeNaEquipe(useUsuario(), 'lembrete.resolver');
   const [periodo, setPeriodo] = useState<Periodo>('proximos');
   const [situacoes, setSituacoes] = useState<StatusLembrete[]>([]);
   const [pagina, setPagina] = useState(1);
@@ -92,8 +95,9 @@ export function TelaLembretes() {
             </thead>
             <tbody>
               {dados.itens.map((l) => {
-                const acao = acaoDoLembrete(l.status, l.incertoResolvidoEm, l.consultaCanceladaEm);
-                const precisaAtencao = acao !== 'ver_trilha';
+                const acaoDisponivel = acaoDoLembrete(l.status, l.incertoResolvidoEm, l.consultaCanceladaEm);
+                const acao = podeResolver ? acaoDisponivel : 'ver_trilha';
+                const precisaAtencao = acaoDisponivel !== 'ver_trilha';
                 return (
                 <tr key={l.id} className={precisaAtencao ? 'tabela__linha--atencao' : ''}>
                   <td className="tabela__quando"><strong>{hora(l.inicioConsulta)}</strong><span>{nomeDoDia(chaveDia(l.inicioConsulta))}</span></td>

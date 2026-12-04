@@ -27,7 +27,7 @@ function SecaoNome() {
 
   const salvar = useMutation({
     mutationFn: () => cadastro.atualizarMinhaConta({ nome: nome.trim() }),
-    onSuccess: () => { atualizarUsuario({ ...usuario, nome: nome.trim() }); setAviso({ tom: 'ok', texto: 'Nome salvo.' }); },
+    onSuccess: () => { atualizarUsuario({ nome: nome.trim() }); setAviso({ tom: 'ok', texto: 'Nome salvo.' }); },
     onError: (e) => setAviso({ tom: 'perigo', texto: statusDe(e) === 409 ? 'E-mail já cadastrado.' : `Não foi possível salvar: ${motivo(e)}.` }),
   });
 

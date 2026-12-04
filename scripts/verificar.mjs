@@ -140,12 +140,15 @@ if (!RAPIDO) {
       await etapa('3. Banco', `Banco ${banco}: migrações`, npx, ['prisma', 'migrate', 'deploy'], { cwd: join(RAIZ, 'services', servico), env: { DATABASE_URL: url } });
     }
     await etapa('3. Banco', 'Notificação: suíte completa com banco', npm, ['test', '-w', '@clinica/notificacao'], { env: { TEST_DATABASE_URL: BANCO_TESTE.notificacao } });
+    await etapa('3. Banco', 'Cadastro: migração das contas para as permissões individuais', 'node', ['--test', 'scripts/migracao-permissoes.test.mjs']);
     for (const [script, flag] of [['test:us01:db', 'TEST_US01_DB'], ['test:us02:api', 'TEST_US02_DB'], ['test:us14:db', 'TEST_US14_DB']]) {
       await etapa('3. Banco', `Cadastro: ${script}`, npm, ['run', script, '-w', '@clinica/cadastro'], { env: { DATABASE_URL: BANCO_TESTE.cadastro, [flag]: '1' } });
     }
 
     await etapa('4. Integração', 'Carga fictícia (npm run demo:popular)', 'node', ['scripts/popular-demo.mjs']);
     await etapa('4. Integração', 'Login e perfis de acesso', 'node', ['--test', 'scripts/acesso.integracao.test.mjs']);
+    await etapa('4. Integração', 'Matriz de acesso (gerente e permissões)', 'node', ['--test', 'scripts/matriz-acesso.integracao.test.mjs']);
+    await etapa('4. Integração', 'Permissões individuais (aceite: revogação na sessão aberta)', 'node', ['--test', 'scripts/permissoes-individuais.integracao.test.mjs']);
     const roteiros = readdirSync(join(RAIZ, 'scripts')).filter((f) => /^us\d+\.integracao\.test\.mjs$/.test(f)).sort();
     for (const arquivo of roteiros) {
       const us = arquivo.match(/^us(\d+)/)[1];

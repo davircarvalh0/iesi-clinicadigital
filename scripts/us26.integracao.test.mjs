@@ -110,7 +110,10 @@ test('US-26: profissional não lê a agenda de outro nem altera cadastros', asyn
   const token = await usuario(admin, 'profissional', a.id);
   assert.equal((await api(`agendamento/profissionais/${b.id}`, { token })).status, 403);
   assert.equal((await api(`agendamento/profissionais/${b.id}/disponibilidade`, { token })).status, 403);
-  assert.equal((await api('agendamento/profissionais', { token })).status, 403);
+  // Matriz de acesso: profissional.ver é "próprios" para o profissional; a lista traz só o próprio cadastro.
+  const lista = await api('agendamento/profissionais', { token });
+  assert.equal(lista.status, 200);
+  assert.deepEqual(lista.dados.map((x) => x.id), [a.id]);
   assert.equal((await api(`agendamento/profissionais/${a.id}/disponibilidade`, { token, method: 'PUT', body: { intervalos: [] } })).status, 403);
   assert.equal((await api(`agendamento/consultas/horarios-disponiveis?profissionalId=${a.id}&data=2030-01-07`, { token })).status, 403);
   assert.equal((await api('agendamento/eventos', { token })).status, 403);

@@ -8,8 +8,10 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+/// Perfis de funcionário usam um modelo da matriz de acesso (docs/matriz-acesso.md); o paciente usa o portal.
 enum PerfilUsuario {
   administrador
+  gerente
   recepcionista
   profissional
   paciente
@@ -30,7 +32,47 @@ model Usuario {
   atualizadoEm DateTime @default(now()) @updatedAt @map("atualizado_em") @db.Timestamptz(3)
   sessoes Sessao[]
   redefinicoes RedefinicaoSenha[]
+  excecoes ExcecaoAcesso[]
   @@map("usuarios")
+}
+
+/// Permissões individuais: exceções da conta ao modelo do perfil (docs/matriz-acesso.md). Ação ausente segue o modelo.
+model ExcecaoAcesso {
+  usuarioId String @map("usuario_id")
+  usuario Usuario @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  acao String
+  /// equipe | proprios | negado
+  ajuste String
+  atualizadoEm DateTime @default(now()) @updatedAt @map("atualizado_em") @db.Timestamptz(3)
+  @@id([usuarioId, acao])
+  @@map("excecoes_acesso")
+}
+
+/// Ações que o gerente pode conceder ou revogar a outros funcionários, definidas pelo administrador.
+model AcaoDelegavel {
+  acao String @id
+  definidaPor String? @map("definida_por")
+  definidaEm DateTime @default(now()) @map("definida_em") @db.Timestamptz(3)
+  @@map("acoes_delegaveis")
+}
+
+/// Trilha das mudanças de acesso: quem mudou, quando e o quê. Só cresce; sem senha nem dados de paciente.
+model AuditoriaAcesso {
+  id String @id @default(uuid())
+  ocorridoEm DateTime @default(now()) @map("ocorrido_em") @db.Timestamptz(3)
+  /// Conta de quem mudou; `null` na migração.
+  autorId String? @map("autor_id")
+  autorNome String @map("autor_nome")
+  /// Conta alterada; `null` em mudanças gerais (ações delegáveis).
+  usuarioId String? @map("usuario_id")
+  usuarioNome String? @map("usuario_nome")
+  tipo String
+  acao String?
+  antes String?
+  depois String?
+  @@index([usuarioId, ocorridoEm])
+  @@index([ocorridoEm])
+  @@map("auditoria_acesso")
 }
 
 /// US-25: cada login abre uma sessão. Logout, troca de senha, mudança de perfil e desativação a encerram.

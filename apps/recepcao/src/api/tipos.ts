@@ -1,6 +1,19 @@
 // Formatos das respostas HTTP dos serviços, conforme docs/contratos.md.
 
-export type Perfil = 'administrador' | 'recepcionista' | 'profissional' | 'paciente';
+export type Perfil = 'administrador' | 'gerente' | 'recepcionista' | 'profissional' | 'paciente';
+
+/** Ações da matriz de acesso (docs/matriz-acesso.md). Conferidas contra o código dos serviços em teste. */
+export const ACOES = [
+  'consulta.ver', 'consulta.agendar', 'consulta.remarcar', 'consulta.cancelar', 'consulta.confirmar',
+  'consulta.registrarChegada', 'consulta.registrarAtendimento', 'agenda.verHorarios', 'filaEspera.gerenciar', 'paciente.ver', 'paciente.editarContato',
+  'paciente.registrarAutorizacao', 'paciente.abrirContaPortal', 'lembrete.ver', 'lembrete.resolver',
+  'profissional.ver', 'profissional.gerenciar', 'profissional.definirDisponibilidade', 'indicadores.ver',
+  'funcionario.gerenciar', 'funcionario.ajustarPermissoes', 'integracao.verEventos', 'integracao.reprocessarErros', 'conta.gerenciarPropria',
+] as const;
+export type Acao = (typeof ACOES)[number];
+/** Equipe: registros de toda a clínica. Próprios: só os ligados ao funcionário. */
+export type Alcance = 'equipe' | 'proprios';
+export type Permissoes = Partial<Record<Acao, Alcance>>;
 
 export interface Usuario {
   id: string;
@@ -9,9 +22,66 @@ export interface Usuario {
   profissionalId: string | null;
 }
 
+/** Usuário da sessão: o login traz o que a matriz permite. `null` para o paciente (portal). */
+export interface UsuarioSessao extends Usuario {
+  permissoes: Permissoes | null;
+}
+
 export interface UsuarioListado extends Usuario {
   email: string;
   ativo: boolean;
+}
+
+// ---------- permissões individuais (Equipe e acessos) ----------
+
+/** Ajuste individual sobre o modelo do perfil: conceder com um alcance, ou revogar. */
+export type Ajuste = Alcance | 'negado';
+/** De onde vem a permissão efetiva da conta. */
+export type OrigemPermissao = 'modelo' | 'concedida' | 'revogada' | 'ajustada';
+
+export interface PermissaoDaConta {
+  acao: Acao;
+  descricao: string;
+  /** O que o modelo do perfil dá. */
+  padrao: Alcance | null;
+  ajuste: Ajuste | null;
+  /** O que vale de fato, com o ajuste aplicado. */
+  efetiva: Alcance | null;
+  origem: OrigemPermissao;
+  aceitaProprios: boolean;
+  /** Quem está vendo pode ajustar esta ação; senão, `motivo` diz por quê. */
+  editavel: boolean;
+  motivo?: string;
+}
+
+export interface PermissoesDaConta {
+  usuario: { id: string; nome: string; perfil: Perfil };
+  modelo: string;
+  acoes: PermissaoDaConta[];
+}
+
+/** Ações que o administrador liberou para o gerente delegar, entre as candidatas. */
+export interface Delegaveis {
+  acoes: Acao[];
+  candidatas: { acao: Acao; descricao: string }[];
+}
+
+export type TipoAuditoriaAcesso =
+  | 'conta_criada' | 'conta_migrada' | 'perfil_alterado' | 'vinculo_alterado' | 'conta_ativada' | 'conta_desativada'
+  | 'permissao_concedida' | 'permissao_revogada' | 'permissao_ajustada' | 'permissao_restaurada' | 'delegaveis_alterados';
+
+/** Uma linha da trilha: quem mudou o acesso, quando e o que mudou. */
+export interface EntradaAuditoriaAcesso {
+  id: string;
+  ocorridoEm: string;
+  autorId: string | null;
+  autorNome: string;
+  usuarioId: string | null;
+  usuarioNome: string | null;
+  tipo: TipoAuditoriaAcesso;
+  acao: Acao | null;
+  antes: string | null;
+  depois: string | null;
 }
 
 export interface Profissional {

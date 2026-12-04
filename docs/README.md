@@ -4,6 +4,7 @@
 | --- | --- |
 | Entender o sistema: serviços, eventos, bancos, estados do lembrete e decisões | [arquitetura.md](arquitetura.md) |
 | Consultar um evento ou uma rota HTTP | [contratos.md](contratos.md) |
+| Saber o que cada funcionário pode fazer e sobre quais registros | [matriz-acesso.md](matriz-acesso.md) |
 | Subir, verificar, demonstrar ou diagnosticar | [operacao.md](operacao.md) |
 | Saber qual teste e qual comando verificam cada história | [rastreabilidade.md](rastreabilidade.md) |
 | Ver a última verificação completa | [evidencias/verificacao.md](evidencias/verificacao.md) |

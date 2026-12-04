@@ -1,5 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
+import { podeNaEquipe } from '../../app/permissoes';
+import { useUsuario } from '../../app/sessao';
 import { motivo, statusDe } from '../../api/cliente';
 import { notificacao } from '../../api/servicos';
 import type { LembreteNoPainel, Trilha } from '../../api/tipos';
@@ -36,6 +38,7 @@ export function GavetaTrilha({ lembrete, aoFechar }: { lembrete: LembreteNoPaine
     refetchInterval: 4000,
   });
   const t = trilha.data;
+  const podeResolver = podeNaEquipe(useUsuario(), 'lembrete.resolver');
   const status = t?.lembrete.status ?? lembrete.status;
   const consultaCanceladaEm = t?.lembrete.consultaCanceladaEm ?? lembrete.consultaCanceladaEm ?? null;
   const decidir = status === 'incerto' && !(t?.lembrete.incertoResolvidoEm ?? lembrete.incertoResolvidoEm) && !consultaCanceladaEm;
@@ -62,8 +65,8 @@ export function GavetaTrilha({ lembrete, aoFechar }: { lembrete: LembreteNoPaine
         </dl>
       </div>
 
-      {decidir && <DecisaoIncerto idConsulta={lembrete.idConsulta} />}
-      {resolverFalha && (
+      {decidir && podeResolver && <DecisaoIncerto idConsulta={lembrete.idConsulta} />}
+      {resolverFalha && podeResolver && (
         <AcaoFalha
           idConsulta={lembrete.idConsulta}
           status={status}
