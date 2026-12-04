@@ -3,7 +3,7 @@ import type {
   Atividade, Autorizacao, Canal, ConfiguracaoEnvio, Consulta, ConsultaPaciente, DadosNovaConsulta, Disponibilidade,
   EdicaoPaciente, ErroNaFila, DadosPedidoEspera, EstadoConsumo, EventoPublicado, GradeAgenda, HorariosDisponiveis, IntervaloDisponibilidade, Lembrete,
   OrigemAutorizacao, PacienteDetalhado, PedidoEspera, PaginaLembretes, PaginaPacientes, Perfil, Profissional, ProfissionalPortal,
-  Reprocessamento, Trilha, Usuario, UsuarioListado,
+  RelatorioOperacional, Reprocessamento, Trilha, Usuario, UsuarioListado,
 } from './tipos';
 
 const id = encodeURIComponent;
@@ -48,6 +48,11 @@ export const agendamento = {
   definirDisponibilidade: (idProfissional: string, intervalos: IntervaloDisponibilidade[]) =>
     chamar<Disponibilidade>(`/api/agendamento/profissionais/${id(idProfissional)}/disponibilidade`, { metodo: 'PUT', corpo: { intervalos }, prazoMs: 10_000 }),
   eventos: (sinal?: AbortSignal) => chamar<EventoPublicado[]>('/api/agendamento/eventos?limite=40', { sinal }),
+  relatorio: (filtro: { de: string; ate: string; profissionalId?: string }, sinal?: AbortSignal) => {
+    const p = new URLSearchParams({ de: filtro.de, ate: filtro.ate });
+    if (filtro.profissionalId) p.set('profissionalId', filtro.profissionalId);
+    return chamar<RelatorioOperacional>(`/api/agendamento/indicadores/relatorio?${p}`, { sinal });
+  },
   reenviarUltimoEvento: () => chamar<unknown>('/api/agendamento/demo/reenviar-ultimo-evento', { metodo: 'POST' }),
 };
 

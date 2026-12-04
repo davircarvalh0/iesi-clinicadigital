@@ -357,3 +357,18 @@ export interface Reprocessamento {
   resultado: string;
   solicitadoEm: string;
 }
+
+/** Relatórios operacionais (GET /indicadores/relatorio). Percentuais com uma casa; null sem base. */
+export interface LinhaRelatorio {
+  consultas: Record<StatusConsulta, number> & { total: number };
+  horarios: { capacidade: number; ocupados: number };
+  aFechar: number;
+  taxas: { ocupacao: number | null; falta: number | null; cancelamento: number | null };
+}
+export interface RelatorioOperacional {
+  periodo: { de: string; ate: string; fuso: string };
+  geradoEm: string;
+  total: LinhaRelatorio;
+  porProfissional: (LinhaRelatorio & { profissionalId: string; profissional: string; especialidade: string; ativo: boolean })[];
+  pendentesDeFechamento: { id: string; inicio: string; pacienteNome: string; profissionalId: string; profissional: string; status: StatusConsulta }[];
+}

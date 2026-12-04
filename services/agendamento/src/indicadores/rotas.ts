@@ -4,6 +4,7 @@ import { FUSO_CLINICA, instanteNaClinica, noFusoDaClinica, proximoDia } from '..
 import { prisma } from '../db';
 import { permitir } from '../http/acesso';
 import { ErroHttp } from '../http/erros';
+import { montarRelatorio } from './relatorio';
 
 export const rotasIndicadores = Router();
 rotasIndicadores.use(permitir('administrador'));
@@ -93,5 +94,27 @@ rotasIndicadores.get('/consultas', async (req, res) => {
     periodo: { de: p.de, ate: p.ate, fuso: FUSO_CLINICA },
     porDia: [...porDia].map(([data, c]) => ({ data, ...c })),
     porProfissional: [...porProfissional.values()].sort((a, b) => b.total - a.total || a.profissional.localeCompare(b.profissional)),
+  });
+});
+
+/**
+ * Relatórios operacionais: GET /indicadores/relatorio?de=&ate=&profissionalId=
+ * Ocupação, faltas e cancelamentos por profissional, e as consultas que ainda precisam ser fechadas.
+ * Definições em relatorio.ts.
+ */
+rotasIndicadores.get('/relatorio', async (req, res) => {
+  const p = periodo(req.query);
+  const { profissionalId } = z.object({ profissionalId: z.uuid('Identificador do profissional inválido.').optional() }).parse(req.query);
+  const [profissionais, consultas] = await Promise.all([
+    prisma.profissional.findMany({ where: { id: profissionalId }, include: { disponibilidades: true } }),
+    prisma.consulta.findMany({
+      where: { profissionalId, inicio: { gte: p.inicio, lt: p.fim } },
+      select: { id: true, profissionalId: true, pacienteNome: true, inicio: true, duracaoMinutos: true, status: true },
+    }),
+  ]);
+  res.json({
+    periodo: { de: p.de, ate: p.ate, fuso: FUSO_CLINICA },
+    geradoEm: new Date().toISOString(),
+    ...montarRelatorio(p, profissionais, consultas),
   });
 });
