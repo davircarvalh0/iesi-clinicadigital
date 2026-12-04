@@ -16,9 +16,9 @@ test('as ações do front são as mesmas da matriz de acesso dos serviços', () 
 });
 
 test('cada perfil vê as telas que a matriz permite', () => {
-  assert.deepEqual(telasDe('administrador'), ['agenda', 'equipe', 'filaEspera', 'integracao', 'lembretes', 'operacao', 'pacientes']);
-  assert.deepEqual(telasDe('gerente'), ['agenda', 'equipe', 'filaEspera', 'integracao', 'lembretes', 'pacientes']);
-  assert.deepEqual(telasDe('recepcionista'), ['agenda', 'filaEspera', 'integracao', 'lembretes', 'pacientes']);
+  assert.deepEqual(telasDe('administrador'), ['agenda', 'disponibilidade', 'equipe', 'filaEspera', 'integracao', 'lembretes', 'operacao', 'pacientes', 'relatorios', 'visaoDoDia']);
+  assert.deepEqual(telasDe('gerente'), ['agenda', 'disponibilidade', 'equipe', 'filaEspera', 'integracao', 'lembretes', 'pacientes', 'relatorios', 'visaoDoDia']);
+  assert.deepEqual(telasDe('recepcionista'), ['agenda', 'filaEspera', 'integracao', 'lembretes', 'pacientes', 'visaoDoDia']);
   assert.deepEqual(telasDe('profissional'), ['minhaAgenda']);
   assert.deepEqual(telasDe('paciente'), [], 'o paciente usa só o portal');
 });
@@ -44,9 +44,9 @@ test('permissões individuais: as telas seguem as permissões efetivas que a ses
 });
 
 test('primeira tela de cada perfil', () => {
-  assert.equal(inicioDe(usuario('administrador')), '/agenda');
-  assert.equal(inicioDe(usuario('gerente')), '/agenda');
-  assert.equal(inicioDe(usuario('recepcionista')), '/agenda');
+  assert.equal(inicioDe(usuario('administrador')), '/hoje');
+  assert.equal(inicioDe(usuario('gerente')), '/hoje');
+  assert.equal(inicioDe(usuario('recepcionista')), '/hoje');
   assert.equal(inicioDe(usuario('profissional')), '/minha-agenda');
   assert.equal(inicioDe(usuario('paciente')), '/portal');
   assert.equal(inicioDe({ ...usuario('recepcionista'), permissoes: {} }), '/sem-acesso');

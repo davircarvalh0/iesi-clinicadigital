@@ -1,9 +1,10 @@
 import { useMutation } from '@tanstack/react-query';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { motivo, statusDe } from '../api/cliente';
 import { cadastro } from '../api/servicos';
 import { useSessao, useUsuario } from '../app/sessao';
-import { Aviso, Campo, Sobreposicao } from '../ui/componentes';
+import { Avatar, Aviso, Campo, EntradaSenha, Sobreposicao } from '../ui/componentes';
+import { NOME_PERFIL } from '../app/permissoes';
 
 /**
  * US-25: autoatendimento da própria conta. Só pede o nome (não o e-mail): a sessão guarda o e-mail
@@ -11,10 +12,18 @@ import { Aviso, Campo, Sobreposicao } from '../ui/componentes';
  * atual antes de deixar a pessoa trocá-lo, e trocar às cegas arrisca travar o próprio acesso.
  */
 export function DialogoMinhaConta({ aoFechar }: { aoFechar: () => void }) {
+  const usuario = useUsuario();
+  const [trocando, setTrocando] = useState(false);
   return (
-    <Sobreposicao titulo="Minha conta" largura="estreita" aoFechar={aoFechar}>
+    <Sobreposicao titulo={usuario.nome} largura="estreita" aoFechar={aoFechar}
+      cabecalho={<Avatar nome={usuario.nome} cor="forte" />}
+      subtitulo={<span className="conta__sub">Minha conta <span className={`perfil-pilula perfil-pilula--${usuario.perfil}`}>{NOME_PERFIL[usuario.perfil]}</span></span>}
+      rodape={<>
+        <button type="button" className="botao botao--secundario" onClick={aoFechar}>Voltar</button>
+        <button type="submit" form="trocar-senha" className="botao botao--primario" disabled={trocando}>{trocando ? 'Trocando…' : 'Trocar senha'}</button>
+      </>}>
       <SecaoNome />
-      <SecaoSenha />
+      <SecaoSenha aoMudarEstado={setTrocando} />
     </Sobreposicao>
   );
 }
@@ -36,17 +45,21 @@ function SecaoNome() {
 
   return (
     <form className="formulario" onSubmit={enviar}>
-      <h3 className="formulario__titulo">Nome</h3>
-      <Campo rotulo="Nome"><input required minLength={3} maxLength={80} value={nome} onChange={(e) => setNome(e.target.value)} /></Campo>
+      <fieldset className="formulario__grupo">
+        <legend className="sr">Nome</legend>
+        <div className="linha-campo">
+          <Campo rotulo="Nome"><input required minLength={3} maxLength={80} value={nome} onChange={(e) => setNome(e.target.value)} /></Campo>
+          <button type="submit" className="botao botao--secundario" disabled={inalterado || salvar.isPending}>{salvar.isPending ? 'Salvando…' : 'Salvar nome'}</button>
+        </div>
+      </fieldset>
       {aviso && <Aviso tom={aviso.tom}>{aviso.texto}</Aviso>}
-      <div className="formulario__acoes">
-        <button type="submit" className="botao botao--primario" disabled={inalterado || salvar.isPending}>{salvar.isPending ? 'Salvando…' : 'Salvar nome'}</button>
-      </div>
     </form>
   );
 }
 
-function SecaoSenha() {
+const MINIMO = 12;
+
+function SecaoSenha({ aoMudarEstado }: { aoMudarEstado: (ocupado: boolean) => void }) {
   const [senhaAtual, setSenhaAtual] = useState('');
   const [novaSenha, setNovaSenha] = useState('');
   const [aviso, setAviso] = useState<{ tom: 'ok' | 'perigo'; texto: string } | null>(null);
@@ -57,20 +70,27 @@ function SecaoSenha() {
     onError: (e) => setAviso({ tom: 'perigo', texto: statusDe(e) === 400 ? `${motivo(e)}.` : `Não foi possível trocar a senha: ${motivo(e)}.` }),
   });
 
+  useEffect(() => aoMudarEstado(salvar.isPending), [salvar.isPending, aoMudarEstado]);
   const enviar = (e: FormEvent) => { e.preventDefault(); if (salvar.isPending) return; setAviso(null); salvar.mutate(); };
+  const n = novaSenha.length;
+  const faltam = Math.max(0, MINIMO - n);
 
   return (
-    <form className="formulario formulario--separado" onSubmit={enviar}>
-      <h3 className="formulario__titulo">Trocar senha</h3>
-      <Campo rotulo="Senha atual"><input type="password" autoComplete="current-password" required value={senhaAtual} onChange={(e) => setSenhaAtual(e.target.value)} /></Campo>
-      <Campo rotulo="Nova senha" dica="Pelo menos 12 caracteres.">
-        <input type="password" autoComplete="new-password" required minLength={12} maxLength={128} value={novaSenha} onChange={(e) => setNovaSenha(e.target.value)} />
-      </Campo>
-      <p className="nota">As outras sessões abertas (outro computador) são encerradas; esta continua.</p>
+    <form id="trocar-senha" className="formulario" onSubmit={enviar}>
+      <fieldset className="formulario__grupo">
+        <legend>Trocar senha</legend>
+        <Campo rotulo="Senha atual"><EntradaSenha autoComplete="current-password" required value={senhaAtual} onChange={(e) => setSenhaAtual(e.target.value)} /></Campo>
+        <Campo rotulo="Nova senha" dica={
+          <span className="forca">
+            <span className="forca__barra" aria-hidden="true"><span style={{ width: `${Math.min(100, (n / MINIMO) * 100)}%` }} className={faltam ? '' : 'forca__cheia'} /></span>
+            <span aria-live="polite">{n === 0 ? `Pelo menos ${MINIMO} caracteres.` : faltam ? `${n} de ${MINIMO} caracteres. Faltam ${faltam}.` : `${n} caracteres. Tamanho suficiente.`}</span>
+          </span>
+        }>
+          <EntradaSenha autoComplete="new-password" required minLength={MINIMO} maxLength={128} value={novaSenha} onChange={(e) => setNovaSenha(e.target.value)} />
+        </Campo>
+      </fieldset>
+      <Aviso tom="info">As outras sessões abertas (outro computador) são encerradas; esta continua.</Aviso>
       {aviso && <Aviso tom={aviso.tom}>{aviso.texto}</Aviso>}
-      <div className="formulario__acoes">
-        <button type="submit" className="botao botao--primario" disabled={salvar.isPending}>{salvar.isPending ? 'Trocando…' : 'Trocar senha'}</button>
-      </div>
     </form>
   );
 }

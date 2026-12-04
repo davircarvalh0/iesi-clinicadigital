@@ -131,7 +131,7 @@ export function TelaAgenda() {
       />
 
       <nav className="semana" aria-label="Dias da semana">
-        <button type="button" className="botao botao--quieto botao--icone" onClick={() => escolherDia(somarDias(dia, visao === 'turno' ? -1 : -7))} aria-label={visao === 'turno' ? 'Dia anterior' : 'Semana anterior'}><ChevronLeft size={20} /></button>
+        <button type="button" className="botao botao--secundario botao--icone semana__seta" onClick={() => escolherDia(somarDias(dia, visao === 'turno' ? -1 : -7))} aria-label={visao === 'turno' ? 'Dia anterior' : 'Semana anterior'}><ChevronLeft size={20} /></button>
         {visao === 'semana' ? <span className="semana__espaco" /> : <ol className="semana__dias">
           {semana.map((chave) => {
             const total = (porDia.get(chave) ?? []).filter((c) => c.status !== 'cancelada').length;
@@ -149,31 +149,25 @@ export function TelaAgenda() {
             );
           })}
         </ol>}
-        <button type="button" className="botao botao--quieto botao--icone" onClick={() => escolherDia(somarDias(dia, visao === 'turno' ? 1 : 7))} aria-label={visao === 'turno' ? 'Próximo dia' : 'Próxima semana'}><ChevronRight size={20} /></button>
-        {dia !== hoje() && <button type="button" className="botao botao--quieto" onClick={() => escolherDia(hoje())}>Hoje</button>}
+        <button type="button" className="botao botao--secundario botao--icone semana__seta" onClick={() => escolherDia(somarDias(dia, visao === 'turno' ? 1 : 7))} aria-label={visao === 'turno' ? 'Próximo dia' : 'Próxima semana'}><ChevronRight size={20} /></button>
+        {dia !== hoje() && <button type="button" className="botao botao--secundario botao--pequeno" onClick={() => escolherDia(hoje())}>Hoje</button>}
       </nav>
 
+      {visao !== 'dia' && (
       <header className="dia-escolhido__topo">
-        <div>
-          <h2 className="dia-escolhido__titulo">
-            {visao === 'semana'
-              ? <>Semana de {dataCurta(`${semana[0]}T12:00:00-03:00`)} a {dataCurta(`${semana[6]}T12:00:00-03:00`)}</>
-              : <>{nomeDoDia(dia)}{nomeDoDia(dia).length < 8 && <span className="dia-escolhido__data"> {dataCurta(`${dia}T12:00:00-03:00`)}</span>}</>}
-          </h2>
-          {consultas.data && visao === 'dia' && (
-            <p className="dia-escolhido__resumo">
-              {ativasDoDia.length ? `${ativasDoDia.length} consulta${ativasDoDia.length > 1 ? 's' : ''}` : 'Nenhuma consulta'}
-              {doDia.length > ativasDoDia.length && `, ${doDia.length - ativasDoDia.length} cancelada${doDia.length - ativasDoDia.length > 1 ? 's' : ''}`}
-              {filtroAtivo(filtro) && ' no filtro'}
-              {pendencias > 0 && <strong className="dia-escolhido__pendencias">. {pendencias} aguardando a Notificação</strong>}
-            </p>
-          )}
-        </div>
-        <div className="dia-escolhido__fontes">
-          <Atualizacao servico="Agendamento" frescor={consultas.frescor} atualizadoEm={consultas.atualizadoEm} />
-          <Atualizacao servico="Notificação" frescor={lembretes.frescor} atualizadoEm={lembretes.atualizadoEm} />
-        </div>
-      </header>
+          <div>
+            <h2 className="dia-escolhido__titulo">
+              {visao === 'semana'
+                ? <>Semana de {dataCurta(`${semana[0]}T12:00:00-03:00`)} a {dataCurta(`${semana[6]}T12:00:00-03:00`)}</>
+                : <>{nomeDoDia(dia)}{nomeDoDia(dia).length < 8 && <span className="dia-escolhido__data"> {dataCurta(`${dia}T12:00:00-03:00`)}</span>}</>}
+            </h2>
+          </div>
+          <div className="dia-escolhido__fontes">
+            <Atualizacao servico="Agendamento" frescor={consultas.frescor} atualizadoEm={consultas.atualizadoEm} />
+            <Atualizacao servico="Notificação" frescor={lembretes.frescor} atualizadoEm={lembretes.atualizadoEm} />
+          </div>
+        </header>
+      )}
 
       {consultas.frescor === 'desatualizado' && (
         <Aviso tom="perigo">O Agendamento não está respondendo. A agenda abaixo pode não mostrar as alterações mais recentes.</Aviso>
@@ -193,16 +187,37 @@ export function TelaAgenda() {
       )}
 
       {visao === 'dia' && (
-        <section className="dia-escolhido" aria-label="Consultas do dia">
-          {consultas.data && doDia.length === 0 && (
-            <Vazio titulo={filtroAtivo(filtro) ? 'Nenhuma consulta neste filtro' : dia < hoje() ? 'Nenhuma consulta neste dia' : 'Dia livre'}
-              acao={podeAgendar && dia >= hoje() && <button type="button" className="botao botao--secundario" onClick={() => abrirNova()}>Agendar consulta</button>}>
-              {dia >= hoje() && !filtroAtivo(filtro) ? 'Não há consultas marcadas para este dia.' : undefined}
-            </Vazio>
-          )}
-          {doDia.length > 0 && <ol className="horarios">{doDia.map(cartao)}</ol>}
+        <div className="agenda-colunas">
+          <section className="bloco bloco--lista dia-escolhido" aria-labelledby="titulo-dia">
+            <header className="bloco__topo dia-escolhido__topo">
+              <div className="bloco__cabeca">
+                <h2 id="titulo-dia" className="bloco__titulo">
+                  {nomeDoDia(dia)}{nomeDoDia(dia).length < 8 && <span className="dia-escolhido__data"> {dataCurta(`${dia}T12:00:00-03:00`)}</span>}
+                </h2>
+                {consultas.data && (
+                  <p className="bloco__meta">
+                    {ativasDoDia.length ? `${ativasDoDia.length} consulta${ativasDoDia.length > 1 ? 's' : ''}` : 'Nenhuma consulta'}
+                    {doDia.length > ativasDoDia.length && `, ${doDia.length - ativasDoDia.length} cancelada${doDia.length - ativasDoDia.length > 1 ? 's' : ''}`}
+                    {filtroAtivo(filtro) && ' no filtro'}
+                    {pendencias > 0 && <strong className="dia-escolhido__pendencias">. {pendencias} aguardando a Notificação</strong>}
+                  </p>
+                )}
+              </div>
+              <div className="dia-escolhido__fontes">
+                <Atualizacao compacto servico="Agendamento" frescor={consultas.frescor} atualizadoEm={consultas.atualizadoEm} />
+                <Atualizacao compacto servico="Notificação" frescor={lembretes.frescor} atualizadoEm={lembretes.atualizadoEm} />
+              </div>
+            </header>
+            {consultas.data && doDia.length === 0 && (
+              <Vazio titulo={filtroAtivo(filtro) ? 'Nenhuma consulta neste filtro' : dia < hoje() ? 'Nenhuma consulta neste dia' : 'Dia livre'}
+                acao={podeAgendar && dia >= hoje() && <button type="button" className="botao botao--secundario" onClick={() => abrirNova()}>Agendar consulta</button>}>
+                {dia >= hoje() && !filtroAtivo(filtro) ? 'Não há consultas marcadas para este dia.' : undefined}
+              </Vazio>
+            )}
+            {doDia.length > 0 && <ol className="horarios">{doDia.map(cartao)}</ol>}
+          </section>
           {gradeDoDia()}
-        </section>
+        </div>
       )}
 
       {visao === 'semana' && (

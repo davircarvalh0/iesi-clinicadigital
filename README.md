@@ -29,6 +29,22 @@ O projeto aparece como `iesi-clinicadigital` no Docker Desktop. Use o comando ac
 | Cadastro único (API) | http://localhost:3003 |
 | Painel do RabbitMQ | http://localhost:15672 (clinica / clinica) |
 
+### Seed automático
+
+Com `SEED_DEMO=true` no `.env` (o `preparar:acesso` já liga), o `docker compose up` roda o serviço `seed`
+(`scripts/seed.mjs`) depois que tudo está saudável, e o `--wait` só termina com a carga pronta. Pela API, ele cria
+4 profissionais com grade semanal, cerca de 40 consultas nas próximas duas semanas (confirmadas, canceladas, remarcada
+e check-in das de hoje), 10 pacientes com contato e autorização de WhatsApp (1 fica sem, de propósito), 2 pedidos na
+fila de espera e as contas abaixo, todas com a senha `SEED_SENHA` do `.env`:
+
+| Conta | Perfil |
+| --- | --- |
+| `recepcao@clinica.local` | recepcionista |
+| `ana@`, `paulo@`, `carla@`, `rafael@clinica.local` | profissional (vê só a própria agenda) |
+| `maria@clinica.local` | paciente (portal) |
+
+É idempotente: subir de novo não duplica nada. Para rodar à mão: `npm run seed`. Para recomeçar do zero: `docker compose down -v`.
+
 Para popular a agenda com consultas **fictícias** (passa pela API, então gera eventos, pacientes e lembretes reais):
 
 ```bash

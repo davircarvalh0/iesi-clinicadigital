@@ -52,7 +52,7 @@ function Formulario({ profissional, inicial, aoFechar }: { profissional: Profiss
     <Sobreposicao titulo={`Horários de ${profissional.nome}`} lado largura="larga" aoFechar={aoFechar}
       subtitulo="Grade semanal usada para marcar consultas pelo horário disponível do profissional."
       rodape={<>
-        <button type="button" className="botao botao--quieto" onClick={aoFechar}>Voltar</button>
+        <button type="button" className="botao botao--secundario" onClick={aoFechar}>Voltar</button>
         <button type="submit" form="disponibilidade" className="botao botao--primario" disabled={invalido || salvar.isPending}>
           {salvar.isPending ? 'Salvando…' : 'Salvar horários'}
         </button>

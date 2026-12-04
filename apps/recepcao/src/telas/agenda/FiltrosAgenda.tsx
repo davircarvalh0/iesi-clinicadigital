@@ -33,7 +33,7 @@ export function FiltrosAgenda({ visao, filtro, profissionais, contagem, aoMudarV
           ))}
         </div>
         <label className="filtro-select">
-          <span className="filtro-select__rotulo">Especialidade</span>
+          <span className="filtro-select__rotulo">Especialidade:</span>
           <select value={filtro.especialidade}
             onChange={(e) => {
               const especialidade = e.target.value;
@@ -45,30 +45,30 @@ export function FiltrosAgenda({ visao, filtro, profissionais, contagem, aoMudarV
           </select>
         </label>
         <label className="filtro-select">
-          <span className="filtro-select__rotulo">Profissional</span>
+          <span className="filtro-select__rotulo">Profissional:</span>
           <select value={filtro.profissionalId} onChange={(e) => aoMudarFiltro({ ...filtro, profissionalId: e.target.value })}>
             <option value="">Todos</option>
             {visiveis.map((p) => <option key={p.id} value={p.id}>{p.nome}{p.ativo ? '' : ' (inativo)'}</option>)}
           </select>
         </label>
         {filtroAtivo(filtro) && (
-          <button type="button" className="botao botao--quieto" onClick={() => aoMudarFiltro({ profissionalId: '', especialidade: '', situacoes: [] })}>
+          <button type="button" className="botao botao--quieto botao--pequeno" onClick={() => aoMudarFiltro({ profissionalId: '', especialidade: '', situacoes: [] })}>
             <X size={16} aria-hidden="true" /> Limpar filtros
           </button>
         )}
-      </div>
       {visao !== 'turno' && (
         <div className="fichas" role="group" aria-label="Situação da consulta">
           {SITUACOES_CONSULTA.map((s) => {
             const ativo = filtro.situacoes.includes(s);
             return (
-              <button key={s} type="button" aria-pressed={ativo} className={`ficha-filtro ${ativo ? 'ficha-filtro--ativa' : ''}`} onClick={() => alternar(s)}>
+              <button key={s} type="button" aria-pressed={ativo} className={`ficha-filtro ficha-filtro--${NOME_SITUACAO[s].tom} ${ativo ? 'ficha-filtro--ativa' : ''}`} onClick={() => alternar(s)}>
                 {NOME_SITUACAO[s].filtro}<span className="ficha-filtro__qtd">{contagem ? contagem[s] : '…'}</span>
               </button>
             );
           })}
         </div>
       )}
+      </div>
     </div>
   );
 }

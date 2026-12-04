@@ -35,7 +35,7 @@ export function DialogoRemarcar({ consulta, aoFechar, aoRemarcar }: { consulta: 
     <Sobreposicao titulo="Remarcar consulta" largura="estreita" aoFechar={aoFechar}
       subtitulo={<>{consulta.pacienteNome} com {consulta.profissional}. Hoje marcada para {dataHora(consulta.inicio)}.</>}
       rodape={<>
-        <button type="button" className="botao botao--quieto" onClick={aoFechar}>Voltar</button>
+        <button type="button" className="botao botao--secundario" onClick={aoFechar}>Voltar</button>
         <button type="submit" form="remarcar" className="botao botao--primario" disabled={igual || remarcar.isPending}>{remarcar.isPending ? 'Remarcando…' : 'Remarcar'}</button>
       </>}>
       <form id="remarcar" className="formulario" onSubmit={enviar}>

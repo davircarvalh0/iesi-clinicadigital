@@ -1,11 +1,11 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { ChevronRight, Search } from 'lucide-react';
+import { Search } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { motivo } from '../../api/cliente';
 import { cadastro } from '../../api/servicos';
-import { cpfProtegido, iniciais, telefone } from '../../dominio/documentos';
-import { Aviso, CabecalhoTela, Carregando, Vazio } from '../../ui/componentes';
+import { cpfProtegido, telefone } from '../../dominio/documentos';
+import { Avatar, Aviso, CabecalhoTela, Carregando, Vazio } from '../../ui/componentes';
 
 const TAMANHO = 20;
 
@@ -37,7 +37,7 @@ export function TelaPacientes() {
     <div className="tela">
       <CabecalhoTela
         titulo="Pacientes"
-        descricao={dados ? `${dados.total} paciente${dados.total === 1 ? '' : 's'} no cadastro. Cada pessoa aparece uma vez, mesmo com várias consultas.` : 'Cadastro único da clínica.'}
+        descricao={dados ? `${dados.total} paciente${dados.total === 1 ? '' : 's'} no cadastro.` : 'Cadastro único da clínica.'}
       />
 
       <div className="barra-busca">
@@ -62,20 +62,34 @@ export function TelaPacientes() {
       {dados && dados.pacientes.length > 0 && (
         <>
           {busca && <p className="resumo-lista" role="status">{dados.totalFiltrado} resultado{dados.totalFiltrado === 1 ? '' : 's'} para "{busca}"</p>}
-          <ul className="lista-pacientes">
-            {dados.pacientes.map((p) => (
-              <li key={p.id}>
-                <Link to={`/pacientes/${p.id}`} className="linha-paciente">
-                  <span className="monograma" aria-hidden="true">{iniciais(p.nome)}</span>
-                  <span className="linha-paciente__nome">{p.nome}</span>
-                  <span className="linha-paciente__dado">CPF {cpfProtegido(p.cpf)}</span>
-                  <span className="linha-paciente__dado">{telefone(p.telefone)}</span>
-                  <span className="linha-paciente__dado linha-paciente__email">{p.email ?? 'sem e-mail'}</span>
-                  <ChevronRight size={18} aria-hidden="true" className="linha-paciente__seta" />
-                </Link>
-              </li>
-            ))}
-          </ul>
+          <div className="tabela-rolagem">
+            <table className="tabela tabela--pacientes">
+              <thead>
+                <tr><th scope="col">Paciente</th><th scope="col">Telefone</th><th scope="col">E-mail</th><th scope="col"><span className="sr">Ações</span></th></tr>
+              </thead>
+              <tbody>
+                {dados.pacientes.map((p) => (
+                  <tr key={p.id}>
+                    <td>
+                      <div className="tabela__pessoa">
+                        <Avatar nome={p.nome} tamanho="pequeno" />
+                        <div>
+                          <span className="tabela__principal">{p.nome}</span>
+                          <span className="tabela__secundario">CPF {cpfProtegido(p.cpf)}</span>
+                        </div>
+                      </div>
+                    </td>
+                    <td className="numeros" data-rotulo="Telefone">{telefone(p.telefone)}</td>
+                    <td className={p.email ? '' : 'tabela__vazio'} data-rotulo="E-mail">{p.email ?? 'sem e-mail'}</td>
+                    <td className="tabela__acao">
+                      <Link to={`/pacientes/${p.id}`} className="botao botao--secundario botao--pequeno" aria-label={`Ver ficha de ${p.nome}`}>Ver ficha</Link>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="nota-rodape">Cada pessoa aparece uma vez, mesmo com várias consultas. O CPF aparece protegido.</p>
           {paginas > 1 && (
             <nav className="paginacao" aria-label="Páginas">
               <button type="button" className="botao botao--quieto" disabled={pagina <= 1} onClick={() => irPara(pagina - 1)}>Anterior</button>

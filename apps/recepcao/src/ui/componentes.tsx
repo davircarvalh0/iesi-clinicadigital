@@ -1,5 +1,6 @@
-import { X } from 'lucide-react';
-import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { Eye, EyeOff, Inbox, MoreHorizontal, X } from 'lucide-react';
+import { useEffect, useId, useRef, useState, type InputHTMLAttributes, type ReactNode } from 'react';
+import { iniciais } from '../dominio/documentos';
 import { horaSeg } from '../dominio/datas';
 import type { Frescor } from '../dominio/frescor';
 import type { Tom } from '../dominio/lembretes';
@@ -18,9 +19,10 @@ export function Aviso({ tom = 'alerta', children, acao }: { tom?: 'alerta' | 'pe
 }
 
 /** Estado de uma área sem conteúdo: carregando, vazio ou com falha. Sempre diz o que fazer. */
-export function Vazio({ titulo, children, acao }: { titulo: string; children?: ReactNode; acao?: ReactNode }) {
+export function Vazio({ titulo, children, acao, icone }: { titulo: string; children?: ReactNode; acao?: ReactNode; icone?: ReactNode }) {
   return (
     <div className="vazio">
+      <span className="vazio__icone" aria-hidden="true">{icone ?? <Inbox size={22} />}</span>
       <p className="vazio__titulo">{titulo}</p>
       {children && <p className="vazio__texto">{children}</p>}
       {acao}
@@ -33,8 +35,11 @@ export function Carregando({ texto = 'Carregando…' }: { texto?: string }) {
 }
 
 /** Linha discreta com a confiabilidade do dado: quando foi atualizado e se está atrasado. */
-export function Atualizacao({ frescor, atualizadoEm, servico }: { frescor: Frescor; atualizadoEm: number | null; servico: string }) {
+export function Atualizacao({ frescor, atualizadoEm, servico, compacto }: { frescor: Frescor; atualizadoEm: number | null; servico: string; compacto?: boolean }) {
   const quando = atualizadoEm ? horaSeg(atualizadoEm) : null;
+  if (compacto && frescor === 'atual') {
+    return <span className="atualizacao atualizacao--atual" role="status"><span className="atualizacao__ponto" aria-hidden="true" />{servico} · {quando}</span>;
+  }
   const texto: Record<Frescor, string> = {
     carregando: `Consultando ${servico}…`,
     atual: `${servico} atualizado às ${quando}`,
@@ -51,12 +56,14 @@ interface PropsSobreposicao {
   aoFechar: () => void;
   children: ReactNode;
   rodape?: ReactNode;
+  /** Texto à esquerda do rodapé: o que falta para a ação principal ficar disponível. */
+  notaRodape?: ReactNode;
   lado?: boolean;
   largura?: 'estreita' | 'media' | 'larga';
 }
 
 /** Janela sobre a tela: centralizada (diálogo) ou presa à direita (painel lateral). */
-export function Sobreposicao({ titulo, subtitulo, aoFechar, children, rodape, lado = false, largura = 'media' }: PropsSobreposicao) {
+export function Sobreposicao({ titulo, subtitulo, aoFechar, children, rodape, notaRodape, lado = false, largura = 'media', cabecalho }: PropsSobreposicao & { cabecalho?: ReactNode }) {
   const idTitulo = useId();
   const caixa = useRef<HTMLDivElement>(null);
   const fechar = useRef(aoFechar);
@@ -88,14 +95,20 @@ export function Sobreposicao({ titulo, subtitulo, aoFechar, children, rodape, la
     <div className={`sobreposicao ${lado ? 'sobreposicao--lado' : ''}`} onMouseDown={(e) => e.target === e.currentTarget && aoFechar()}>
       <div ref={caixa} className={`sobreposicao__caixa sobreposicao__caixa--${largura}`} role="dialog" aria-modal="true" aria-labelledby={idTitulo} tabIndex={-1}>
         <header className="sobreposicao__topo">
-          <div>
+          {cabecalho}
+          <div className="sobreposicao__textos">
             <h2 id={idTitulo} className="sobreposicao__titulo">{titulo}</h2>
             {subtitulo && <div className="sobreposicao__subtitulo">{subtitulo}</div>}
           </div>
           <button type="button" className="sobreposicao__fechar" onClick={aoFechar} aria-label="Fechar"><X size={20} /></button>
         </header>
         <div className="sobreposicao__corpo">{children}</div>
-        {rodape && <footer className="sobreposicao__rodape">{rodape}</footer>}
+        {rodape && (
+          <footer className="sobreposicao__rodape">
+            {notaRodape && <p className="sobreposicao__nota" role="status">{notaRodape}</p>}
+            <div className="sobreposicao__botoes">{rodape}</div>
+          </footer>
+        )}
       </div>
     </div>
   );
@@ -115,7 +128,7 @@ interface PropsConfirmacao {
 export function Confirmacao({ titulo, children, confirmar, perigo, ocupado, erro, aoConfirmar, aoFechar }: PropsConfirmacao) {
   return (
     <Sobreposicao titulo={titulo} aoFechar={aoFechar} largura="estreita" rodape={<>
-      <button type="button" className="botao botao--quieto" onClick={aoFechar}>Voltar</button>
+      <button type="button" className="botao botao--secundario" onClick={aoFechar}>Voltar</button>
       <button type="button" data-foco-inicial className={`botao ${perigo ? 'botao--perigo' : 'botao--primario'}`} disabled={ocupado} onClick={aoConfirmar}>
         {ocupado ? 'Aguarde…' : confirmar}
       </button>
@@ -128,7 +141,7 @@ export function Confirmacao({ titulo, children, confirmar, perigo, ocupado, erro
 
 export function Campo({ rotulo, dica, erro, children, largo }: { rotulo: string; dica?: ReactNode; erro?: string | null; children: ReactNode; largo?: boolean }) {
   return (
-    <label className={`campo ${largo ? 'campo--largo' : ''}`}>
+    <label className={`campo ${largo ? 'campo--largo' : ''} ${erro ? 'campo--erro' : ''}`}>
       <span className="campo__rotulo">{rotulo}</span>
       {children}
       {dica && !erro && <span className="campo__dica">{dica}</span>}
@@ -148,4 +161,108 @@ export function CabecalhoTela({ titulo, descricao, acoes, children }: { titulo: 
       {acoes && <div className="cabecalho-tela__acoes">{acoes}</div>}
     </header>
   );
+}
+
+/** Cor do avatar: escolhida pelo nome, sempre a mesma para a mesma pessoa. */
+const CORES_AVATAR = ['pinho', 'coral', 'azul', 'ambar', 'neutro'] as const;
+function corDoNome(nome: string): (typeof CORES_AVATAR)[number] {
+  let h = 0;
+  for (const c of nome) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return CORES_AVATAR[h % CORES_AVATAR.length];
+}
+
+/** Iniciais em círculo. `cor="forte"` é o avatar da própria conta (Pinho 700). */
+export function Avatar({ nome, tamanho = 'medio', cor }: { nome: string; tamanho?: 'pequeno' | 'medio' | 'grande'; cor?: 'forte' }) {
+  return <span className={`monograma monograma--${cor ?? corDoNome(nome)} monograma--${tamanho}`} aria-hidden="true">{iniciais(nome)}</span>;
+}
+
+export interface ItemMenu { texto: string; icone?: ReactNode; aoEscolher: () => void; perigo?: boolean; desabilitado?: boolean }
+
+/** Botão "⋯" com as ações secundárias de uma linha. Fecha ao escolher, ao clicar fora ou com Esc. */
+export function MenuAcoes({ rotulo, itens, gatilho }: { rotulo: string; itens: ItemMenu[]; gatilho?: ReactNode }) {
+  const [aberto, setAberto] = useState(false);
+  const raiz = useRef<HTMLDivElement>(null);
+  const id = useId();
+  useEffect(() => {
+    if (!aberto) return;
+    raiz.current?.querySelector<HTMLButtonElement>('[role="menuitem"]:not(:disabled)')?.focus();
+    const fora = (e: MouseEvent) => { if (!raiz.current?.contains(e.target as Node)) setAberto(false); };
+    const teclas = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') { e.stopPropagation(); setAberto(false); raiz.current?.querySelector<HTMLButtonElement>('.menu__gatilho')?.focus(); }
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        const lista = [...(raiz.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)') ?? [])];
+        const i = lista.indexOf(document.activeElement as HTMLButtonElement);
+        lista[(i + (e.key === 'ArrowDown' ? 1 : lista.length - 1)) % lista.length]?.focus();
+      }
+    };
+    document.addEventListener('mousedown', fora);
+    document.addEventListener('keydown', teclas);
+    return () => { document.removeEventListener('mousedown', fora); document.removeEventListener('keydown', teclas); };
+  }, [aberto]);
+  const visiveis = itens.filter(Boolean);
+  if (!visiveis.length) return null;
+  return (
+    <div className="menu" ref={raiz}>
+      <button type="button" className={`menu__gatilho ${gatilho ? 'menu__gatilho--livre' : ''}`} aria-label={rotulo} title={rotulo} aria-haspopup="menu" aria-expanded={aberto} aria-controls={id} onClick={() => setAberto((v) => !v)}>
+        {gatilho ?? <MoreHorizontal size={18} aria-hidden="true" />}
+      </button>
+      {aberto && (
+        <div className="menu__lista" role="menu" id={id}>
+          {visiveis.map((item) => (
+            <button key={item.texto} type="button" role="menuitem" disabled={item.desabilitado}
+              className={`menu__item ${item.perigo ? 'menu__item--perigo' : ''}`}
+              onClick={() => { setAberto(false); item.aoEscolher(); }}>
+              {item.icone}{item.texto}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Campo de senha com o botão de mostrar/ocultar. */
+export function EntradaSenha(props: InputHTMLAttributes<HTMLInputElement>) {
+  const [visivel, setVisivel] = useState(false);
+  return (
+    <span className="senha">
+      <input {...props} type={visivel ? 'text' : 'password'} />
+      <button type="button" className="senha__olho" onClick={() => setVisivel((v) => !v)} aria-label={visivel ? 'Ocultar senha' : 'Mostrar senha'} aria-pressed={visivel}>
+        {visivel ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}
+      </button>
+    </span>
+  );
+}
+
+/** Cabeçalho de card: título à esquerda, um dado curto à direita. */
+export function TopoCartao({ titulo, id, meta, children }: { titulo: string; id?: string; meta?: ReactNode; children?: ReactNode }) {
+  return (
+    <header className="bloco__topo">
+      <h2 id={id} className="bloco__titulo">{titulo}</h2>
+      {meta && <span className="bloco__meta">{meta}</span>}
+      {children}
+    </header>
+  );
+}
+
+/** Cartão do paciente reconhecido pelo CPF nas gavetas. */
+export function PacienteEncontrado({ nome, telefone, children }: { nome: string; telefone: string; children?: ReactNode }) {
+  return (
+    <div className="paciente-encontrado">
+      <Avatar nome={nome} />
+      <div className="paciente-encontrado__texto">
+        <p className="paciente-encontrado__nome">{nome}</p>
+        <p className="paciente-encontrado__fone">{telefone}</p>
+        {children && <p className="paciente-encontrado__nota">{children}</p>}
+      </div>
+      <Selo tom="ok">Já é paciente</Selo>
+    </div>
+  );
+}
+
+/** Telefone começado mas incompleto (menos de 10 dígitos). */
+export function erroTelefone(fone: string): string | null {
+  const n = fone.replace(/\D/g, '').length;
+  return n > 0 && n < 10 ? 'Faltam dígitos no telefone.' : null;
 }

@@ -42,7 +42,7 @@ export function GavetaNovaConsultaPaciente({ aoFechar, aoAgendar }: Props) {
 
   return (
     <Sobreposicao lado titulo="Marcar consulta" aoFechar={aoFechar} rodape={<>
-      <button type="button" className="botao botao--quieto" onClick={aoFechar}>Voltar</button>
+      <button type="button" className="botao botao--secundario" onClick={aoFechar}>Voltar</button>
       <button type="submit" form="nova-consulta-paciente" className="botao botao--primario" disabled={!horarioEscolhido || solicitar.isPending}>
         {solicitar.isPending ? 'Marcando…' : 'Marcar consulta'}
       </button>

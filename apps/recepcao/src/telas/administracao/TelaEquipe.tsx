@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CheckCircle2, Clock, Pencil, Search } from 'lucide-react';
+import { CheckCircle2, Clock, Pencil, Search, UserCheck, UserX } from 'lucide-react';
 import { useRef, useState, type FormEvent } from 'react';
 import { NOME_PERFIL, pode } from '../../app/permissoes';
 import { useSessao, useUsuario } from '../../app/sessao';
@@ -7,7 +7,7 @@ import { motivo, statusDe } from '../../api/cliente';
 import { agendamento, cadastro } from '../../api/servicos';
 import type { PacienteDetalhado, Perfil, Profissional, UsuarioListado } from '../../api/tipos';
 import { cpfCompleto, mascararCpfDigitado, soDigitos, telefone } from '../../dominio/documentos';
-import { Aviso, CabecalhoTela, Campo, Carregando, Confirmacao, Selo, Sobreposicao } from '../../ui/componentes';
+import { Avatar, Aviso, CabecalhoTela, Campo, Carregando, Confirmacao, EntradaSenha, MenuAcoes, Selo, Sobreposicao, TopoCartao } from '../../ui/componentes';
 import { GavetaDisponibilidade } from './GavetaDisponibilidade';
 import { AcoesDelegaveis, BotaoPermissoes, DialogoPermissoes, PermissoesDaEquipe, TrilhaAcesso } from './PermissoesIndividuais';
 
@@ -73,34 +73,35 @@ function Profissionais({ disponibilidade }: { disponibilidade: boolean }) {
 
   return (
     <section className="bloco" aria-labelledby="titulo-profissionais">
-      <h2 id="titulo-profissionais" className="bloco__titulo">Profissionais</h2>
+      <TopoCartao titulo="Profissionais" id="titulo-profissionais"
+        meta={lista.data && `${lista.data.filter((p) => p.ativo).length} atendendo${lista.data.some((p) => !p.ativo) ? ` · ${lista.data.filter((p) => !p.ativo).length} inativo${lista.data.filter((p) => !p.ativo).length > 1 ? 's' : ''}` : ''}`} />
       {lista.isPending && <Carregando />}
       {lista.isError && <Aviso tom="perigo">Não foi possível carregar: {motivo(lista.error)}.</Aviso>}
       {lista.data?.length === 0 && <p className="nota">Nenhum profissional ainda. Sem eles não dá para agendar consultas.</p>}
-      <ul className="lista-simples">
+      <ul className="pessoas">
         {lista.data?.map((p) => (
-          <li key={p.id}>
-            <strong>{p.nome}</strong>
-            <span>{p.especialidade}</span>
-            <div className="lista-simples__acoes">
-              {!p.ativo && <Selo tom="perigo">Inativo</Selo>}
-              <button type="button" className="botao botao--quieto botao--icone" onClick={() => setEditando(p)} aria-label={`Editar ${p.nome}`}>
-                <Pencil size={15} aria-hidden="true" />
+          <li key={p.id} className={`pessoa-linha ${p.ativo ? '' : 'pessoa-linha--inativa'}`}>
+            <Avatar nome={p.nome} />
+            <div className="pessoa-linha__quem">
+              <strong>{p.nome}</strong>
+              <span>{p.especialidade} · {p.duracaoConsultaMinutos} min</span>
+            </div>
+            {p.ativo ? <Selo tom="ok">Atendendo</Selo> : <Selo>Inativo</Selo>}
+            <div className="pessoa-linha__acoes">
+              <button type="button" className="botao botao--quieto botao--icone botao--pequeno" onClick={() => setEditando(p)} aria-label={`Editar ${p.nome}`} title="Editar">
+                <Pencil size={16} aria-hidden="true" />
               </button>
-              {disponibilidade && (
-                <button type="button" className="botao botao--quieto botao--icone" onClick={() => setConfigurando(p)} aria-label={`Horários de ${p.nome}`}>
-                  <Clock size={15} aria-hidden="true" />
-                </button>
-              )}
-              <button type="button" className="botao botao--quieto" disabled={definirStatus.isPending}
-                onClick={() => (p.ativo ? setDesativando(p) : definirStatus.mutate({ id: p.id, ativo: true }))}>
-                {p.ativo ? 'Desativar' : 'Ativar'}
-              </button>
+              <MenuAcoes rotulo={`Mais ações para ${p.nome}`} itens={[
+                ...(disponibilidade ? [{ texto: 'Horários de atendimento', icone: <Clock size={16} aria-hidden="true" />, aoEscolher: () => setConfigurando(p) }] : []),
+                p.ativo
+                  ? { texto: 'Desativar', icone: <UserX size={16} aria-hidden="true" />, perigo: true, desabilitado: definirStatus.isPending, aoEscolher: () => setDesativando(p) }
+                  : { texto: 'Reativar', icone: <UserCheck size={16} aria-hidden="true" />, desabilitado: definirStatus.isPending, aoEscolher: () => definirStatus.mutate({ id: p.id, ativo: true }) },
+              ]} />
             </div>
           </li>
         ))}
       </ul>
-      <form className="formulario formulario--separado" onSubmit={enviar}>
+      <form className="formulario subcartao" onSubmit={enviar}>
         <h3 className="formulario__titulo">Cadastrar profissional</h3>
         <div className="formulario__linha">
           <Campo rotulo="Nome"><input required minLength={3} maxLength={120} value={nome} onChange={(e) => setNome(e.target.value)} placeholder="Dra. Ana Fictícia" /></Campo>
@@ -159,7 +160,7 @@ function DialogoEditarProfissional({ profissional, aoFechar, aoSalvo }: { profis
   return (
     <Sobreposicao titulo={`Editar ${profissional.nome}`} largura="estreita" aoFechar={aoFechar}
       rodape={<>
-        <button type="button" className="botao botao--quieto" onClick={aoFechar}>Voltar</button>
+        <button type="button" className="botao botao--secundario" onClick={aoFechar}>Voltar</button>
         <button type="submit" form="editar-profissional" className="botao botao--primario" disabled={salvar.isPending}>{salvar.isPending ? 'Salvando…' : 'Salvar'}</button>
       </>}>
       <form id="editar-profissional" className="formulario" onSubmit={enviar}>
@@ -254,44 +255,51 @@ function Usuarios({ ajustes }: { ajustes: boolean }) {
 
   return (
     <section className="bloco" aria-labelledby="titulo-usuarios">
-      <h2 id="titulo-usuarios" className="bloco__titulo">Acessos ao sistema</h2>
+      <TopoCartao titulo="Acessos ao sistema" id="titulo-usuarios"
+        meta={lista.data && `${lista.data.filter((u) => u.ativo).length} ativo${lista.data.filter((u) => u.ativo).length === 1 ? '' : 's'}`} />
       {lista.isPending && <Carregando />}
       {lista.isError && <Aviso tom="perigo">Não foi possível carregar: {motivo(lista.error)}.</Aviso>}
-      <ul className="lista-simples">
+      <ul className="pessoas">
         {lista.data?.map((u) => (
-          <li key={u.id}>
-            <strong>{u.nome}</strong>
-            <span>{u.email}</span>
-            <Selo tom={u.perfil === 'administrador' || u.perfil === 'gerente' ? 'marca' : u.perfil === 'profissional' ? 'info' : 'neutro'}>
-              {NOME_PERFIL[u.perfil]}{u.perfil === 'profissional' && nomeProfissional(u.profissionalId) ? `: ${nomeProfissional(u.profissionalId)}` : ''}
-            </Selo>
-            <div className="lista-simples__acoes">
-              {!u.ativo && <Selo tom="perigo">Inativo</Selo>}
-              <button type="button" className="botao botao--quieto botao--icone" onClick={() => setEditando(u)} aria-label={`Editar ${u.nome}`}>
-                <Pencil size={15} aria-hidden="true" />
+          <li key={u.id} className={`pessoa-linha ${u.ativo ? '' : 'pessoa-linha--inativa'}`}>
+            <Avatar nome={u.nome} cor={u.id === eu.id ? 'forte' : undefined} />
+            <div className="pessoa-linha__quem">
+              <strong>{u.nome}{u.id === eu.id && <span className="pessoa-linha__voce"> · você</span>}</strong>
+              <span>{u.email}</span>
+            </div>
+            <span className={`perfil-pilula perfil-pilula--${u.perfil}`} title={u.perfil === 'profissional' && nomeProfissional(u.profissionalId) ? `Agenda de ${nomeProfissional(u.profissionalId)}` : undefined}>
+              {NOME_PERFIL[u.perfil]}
+            </span>
+            <div className="pessoa-linha__acoes">
+              {!u.ativo && <Selo>Inativo</Selo>}
+              <button type="button" className="botao botao--quieto botao--icone botao--pequeno" onClick={() => setEditando(u)} aria-label={`Editar ${u.nome}`} title="Editar">
+                <Pencil size={16} aria-hidden="true" />
               </button>
               {ajustes && <BotaoPermissoes usuario={u} aoAbrir={setPermissoes} />}
-              <button type="button" className="botao botao--quieto"
-                disabled={(definirStatus.isPending && definirStatus.variables?.id === u.id) || (u.ativo && u.id === eu.id)}
-                title={u.ativo && u.id === eu.id ? 'Você não pode desativar a própria conta.' : undefined}
-                onClick={() => (u.ativo ? setDesativando(u) : definirStatus.mutate({ id: u.id, ativo: true }))}>
-                {u.ativo ? 'Desativar' : 'Ativar'}
-              </button>
+              {!(u.ativo && u.id === eu.id) && (
+                <button type="button" className={`botao botao--pequeno ${u.ativo ? 'botao--perigo' : 'botao--secundario'}`}
+                  disabled={definirStatus.isPending && definirStatus.variables?.id === u.id}
+                  onClick={() => (u.ativo ? setDesativando(u) : definirStatus.mutate({ id: u.id, ativo: true }))}>
+                  {u.ativo ? 'Desativar' : 'Reativar'}
+                </button>
+              )}
             </div>
           </li>
         ))}
       </ul>
-      <form className="formulario formulario--separado" onSubmit={enviar}>
+      <form className="formulario subcartao" onSubmit={enviar}>
         <h3 className="formulario__titulo">Criar acesso</h3>
-        <Campo rotulo="Perfil">
-          <select value={form.perfil} onChange={(e) => mudarPerfil(e.target.value as Perfil)}>
-            <option value="recepcionista">Recepção</option>
-            <option value="profissional">Profissional</option>
-            <option value="gerente">Gerência</option>
-            <option value="administrador">Administração</option>
-            <option value="paciente">Paciente</option>
-          </select>
-        </Campo>
+        <div className="campo">
+          <span className="campo__rotulo" id="rotulo-perfil">Perfil</span>
+          <div className="segmentado segmentado--largo" role="group" aria-labelledby="rotulo-perfil">
+            {(['recepcionista', 'profissional', 'gerente', 'administrador', 'paciente'] as Perfil[]).map((p) => (
+              <button key={p} type="button" aria-pressed={form.perfil === p}
+                className={`segmentado__item ${form.perfil === p ? 'segmentado__item--ativo' : ''}`} onClick={() => mudarPerfil(p)}>
+                {NOME_PERFIL[p]}
+              </button>
+            ))}
+          </div>
+        </div>
 
         {form.perfil === 'paciente' && (
           <div className="busca-cpf">
@@ -327,7 +335,7 @@ function Usuarios({ ajustes }: { ajustes: boolean }) {
           <Campo rotulo="Nome"><input required minLength={3} maxLength={80} value={form.nome} onChange={(e) => mudar({ nome: e.target.value })} /></Campo>
           <Campo rotulo="E-mail"><input type="email" required value={form.email} onChange={(e) => mudar({ email: e.target.value })} autoComplete="off" /></Campo>
         </div>
-        <Campo rotulo="Senha inicial" dica="Pelo menos 12 caracteres."><input type="password" required minLength={12} maxLength={128} value={form.senha} onChange={(e) => mudar({ senha: e.target.value })} autoComplete="new-password" /></Campo>
+        <Campo rotulo="Senha inicial" dica="Pelo menos 12 caracteres."><EntradaSenha required minLength={12} maxLength={128} value={form.senha} onChange={(e) => mudar({ senha: e.target.value })} autoComplete="new-password" /></Campo>
         {form.perfil === 'profissional' && (
           <Campo rotulo="Agenda de qual profissional" dica="A pessoa verá só as consultas deste profissional.">
             <select required value={form.profissionalId} onChange={(e) => mudar({ profissionalId: e.target.value })}>
@@ -396,7 +404,7 @@ function DialogoEditarUsuario({ usuario, profissionais, aoFechar, aoSalvo }: {
   return (
     <Sobreposicao titulo={`Editar ${usuario.nome}`} largura="estreita" aoFechar={aoFechar}
       rodape={<>
-        <button type="button" className="botao botao--quieto" onClick={aoFechar}>Voltar</button>
+        <button type="button" className="botao botao--secundario" onClick={aoFechar}>Voltar</button>
         <button type="submit" form="editar-usuario" className="botao botao--primario" disabled={salvar.isPending}>{salvar.isPending ? 'Salvando…' : 'Salvar'}</button>
       </>}>
       <form id="editar-usuario" className="formulario" onSubmit={enviar}>

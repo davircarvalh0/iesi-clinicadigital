@@ -1,10 +1,12 @@
-import { Activity, Bell, CalendarDays, LogOut, Menu, Radio, ServerCog, User, UserCog, Users, ListPlus } from 'lucide-react';
-import { useEffect, useState } from 'react';
-import { NavLink, Outlet, useLocation } from 'react-router';
+import { Activity, BarChart3, Bell, CalendarClock, CalendarDays, ListPlus, LogOut, Menu, Search, Sun, User, UserCog, Users } from 'lucide-react';
+import { useEffect, useState, type FormEvent } from 'react';
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { NOME_PERFIL, pode, TELAS } from '../app/permissoes';
 import { useLeitura } from '../app/leitura';
 import { useSessao, useUsuario } from '../app/sessao';
 import { saude, type NomeServico } from '../api/servicos';
+import { Avatar } from '../ui/componentes';
+import { Marca, SimboloMarca } from '../ui/Marca';
 import { DialogoMinhaConta } from './DialogoMinhaConta';
 import { PainelIntegracao } from './PainelIntegracao';
 
@@ -21,6 +23,8 @@ export function Estrutura() {
   const [integracao, setIntegracao] = useState(lerPreferencia);
   const [menuAberto, setMenuAberto] = useState(false);
   const [minhaConta, setMinhaConta] = useState(false);
+  const agenda = TELAS.visaoDoDia(usuario) || TELAS.agenda(usuario) || TELAS.filaEspera(usuario);
+  const atendimento = TELAS.pacientes(usuario) || TELAS.lembretes(usuario);
 
   useEffect(() => setMenuAberto(false), [local.pathname]);
   useEffect(() => {
@@ -28,41 +32,49 @@ export function Estrutura() {
   }, [integracao]);
 
   return (
-    <div className={`estrutura ${recepcao && integracao ? 'estrutura--com-painel' : ''}`}>
+    <div className="estrutura">
       <a href="#conteudo" className="pular">Ir para o conteúdo</a>
       <aside className={`lateral ${menuAberto ? 'lateral--aberta' : ''}`}>
-        <div className="marca">
-          <svg className="marca__simbolo" viewBox="0 0 32 32" aria-hidden="true"><path fill="currentColor" d="M12 3h8a2 2 0 0 1 2 2v7h7a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-7v7a2 2 0 0 1-2 2h-8a2 2 0 0 1-2-2v-7H3a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h7V5a2 2 0 0 1 2-2z" transform="translate(1.5 1.5) scale(.9)"/></svg>
-          <span className="marca__texto">
-            <strong>Clínica Digital</strong>
-            <span>Recepção e agenda</span>
-          </span>
-        </div>
+        <Marca tamanho={28} className="lateral__marca" />
+        {recepcao && <div className="lateral__servicos"><SaudeServicos /></div>}
 
         <nav className="navegacao" aria-label="Principal">
-          {TELAS.agenda(usuario) && <Item para="/agenda" icone={<CalendarDays size={19} />}>Agenda</Item>}
-          {TELAS.pacientes(usuario) && <Item para="/pacientes" icone={<Users size={19} />}>Pacientes</Item>}
-          {TELAS.lembretes(usuario) && <Item para="/lembretes" icone={<Bell size={19} />}>Lembretes</Item>}
-          {TELAS.filaEspera(usuario) && <Item para="/fila-espera" icone={<ListPlus size={19} />}>Fila de espera</Item>}
-          {TELAS.minhaAgenda(usuario) && <Item para="/minha-agenda" icone={<CalendarDays size={19} />}>Minha agenda</Item>}
-          {(TELAS.equipe(usuario) || TELAS.operacao(usuario)) && <>
-            <p className="navegacao__grupo">{usuario.perfil === 'administrador' ? 'Administração' : 'Gestão'}</p>
+          {/* Grupos: Agenda, Pacientes e Lembretes, Equipe e acessos, Operação. Cada item segue a matriz de acesso
+              (app/permissoes.ts); as rotas conferem de novo em App.tsx. */}
+          {agenda && <>
+            <p className="navegacao__grupo">Agenda</p>
+            {TELAS.visaoDoDia(usuario) && <Item para="/hoje" icone={<Sun size={20} />}>Visão do dia</Item>}
+            {TELAS.agenda(usuario) && <Item para="/agenda" icone={<CalendarDays size={20} />}>Agenda</Item>}
+            {TELAS.filaEspera(usuario) && <Item para="/fila-espera" icone={<ListPlus size={20} />}>Fila de espera</Item>}
+          </>}
+          {agenda && atendimento && <span className="navegacao__separador" aria-hidden="true" />}
+          {TELAS.pacientes(usuario) && <Item para="/pacientes" icone={<Users size={20} />}>Pacientes</Item>}
+          {TELAS.lembretes(usuario) && <Item para="/lembretes" icone={<Bell size={20} />}>Lembretes</Item>}
+          {TELAS.minhaAgenda(usuario) && <Item para="/minha-agenda" icone={<CalendarDays size={20} />}>Minha agenda</Item>}
+          {(TELAS.equipe(usuario) || TELAS.disponibilidade(usuario)) && <>
+            <p className="navegacao__grupo">Equipe e acessos</p>
             {TELAS.equipe(usuario) && (
-              <Item para="/administracao/equipe" icone={<UserCog size={19} />}>{pode(usuario, 'funcionario.gerenciar') ? 'Equipe e acessos' : 'Profissionais'}</Item>
+              <Item para="/administracao/equipe" icone={<UserCog size={20} />}>{pode(usuario, 'funcionario.gerenciar') ? 'Equipe' : 'Profissionais'}</Item>
             )}
-            {TELAS.operacao(usuario) && <Item para="/administracao/operacao" icone={<ServerCog size={19} />}>Operação</Item>}
+            {TELAS.disponibilidade(usuario) && <Item para="/administracao/disponibilidade" icone={<CalendarClock size={20} />}>Disponibilidade</Item>}
+          </>}
+          {(TELAS.operacao(usuario) || TELAS.relatorios(usuario)) && <>
+            <p className="navegacao__grupo">Operação</p>
+            {TELAS.operacao(usuario) && <Item para="/administracao/operacao" icone={<Activity size={20} />}>Serviços e eventos</Item>}
+            {TELAS.relatorios(usuario) && <Item para="/administracao/relatorios" icone={<BarChart3 size={20} />}>Relatórios</Item>}
           </>}
         </nav>
 
         <div className="lateral__pe">
+          <Avatar nome={usuario.nome} cor="forte" />
           <div className="pessoa">
             <span className="pessoa__nome">{usuario.nome}</span>
             <span className="pessoa__perfil">{NOME_PERFIL[usuario.perfil]}</span>
           </div>
-          <button type="button" className="botao botao--quieto botao--icone" onClick={() => setMinhaConta(true)} title="Minha conta" aria-label="Minha conta">
+          <button type="button" className="botao botao--icone botao--pequeno" onClick={() => { setMenuAberto(false); setMinhaConta(true); }} title="Minha conta" aria-label="Minha conta">
             <User size={18} />
           </button>
-          <button type="button" className="botao botao--quieto botao--icone" onClick={() => sair()} title="Sair" aria-label="Sair">
+          <button type="button" className="botao botao--icone botao--pequeno" onClick={() => sair()} title="Sair" aria-label="Sair">
             <LogOut size={18} />
           </button>
         </div>
@@ -72,14 +84,19 @@ export function Estrutura() {
 
       <div className="centro">
         <div className="barra-topo">
-          <button type="button" className="botao botao--quieto botao--icone barra-topo__menu" onClick={() => setMenuAberto(true)} aria-label="Abrir menu">
+          <button type="button" className="botao botao--icone barra-topo__menu" onClick={() => setMenuAberto(true)} aria-label="Abrir menu">
             <Menu size={20} />
           </button>
-          {recepcao ? <SaudeServicos /> : <span />}
+          <SimboloMarca tamanho={26} className="barra-topo__marca" />
+          {recepcao ? <div className="barra-topo__servicos"><SaudeServicos /></div> : <span />}
           {recepcao && (
-            <button type="button" className={`botao botao--quieto ${integracao ? 'botao--ativo' : ''}`} aria-pressed={integracao} onClick={() => setIntegracao((v) => !v)}>
-              <Radio size={17} aria-hidden="true" /> <span className="barra-topo__rotulo">Integração ao vivo</span>
-            </button>
+            <div className="barra-topo__direita">
+              {TELAS.pacientes(usuario) && <BuscaGlobal />}
+              <button type="button" className={`botao botao--secundario botao--pequeno integracao-botao ${integracao ? 'integracao-botao--ativo' : ''}`}
+                aria-pressed={integracao} onClick={() => setIntegracao((v) => !v)}>
+                <span className="integracao-botao__ponto" aria-hidden="true" /> <span className="barra-topo__rotulo">Integração ao vivo</span>
+              </button>
+            </div>
           )}
         </div>
         <main id="conteudo" className="conteudo" tabIndex={-1}>
@@ -100,26 +117,48 @@ function Item({ para, icone, children }: { para: string; icone: React.ReactNode;
   );
 }
 
-const SERVICOS: { nome: NomeServico; rotulo: string }[] = [
+/** Atalho para a busca de Pacientes: leva o texto digitado para /pacientes?busca=. */
+function BuscaGlobal() {
+  const navegar = useNavigate();
+  const [texto, setTexto] = useState('');
+  const enviar = (e: FormEvent) => {
+    e.preventDefault();
+    const busca = texto.trim();
+    navegar(busca ? `/pacientes?${new URLSearchParams({ busca })}` : '/pacientes');
+    setTexto('');
+  };
+  return (
+    <form className="busca-global" role="search" onSubmit={enviar}>
+      <Search size={16} aria-hidden="true" className="busca-global__icone" />
+      <input type="search" aria-label="Buscar paciente por nome ou CPF" placeholder="Buscar paciente por nome ou CPF" value={texto} onChange={(e) => setTexto(e.target.value)} />
+    </form>
+  );
+}
+
+export const SERVICOS: { nome: NomeServico; rotulo: string }[] = [
   { nome: 'agendamento', rotulo: 'Agendamento' },
   { nome: 'cadastro', rotulo: 'Cadastro' },
   { nome: 'notificacao', rotulo: 'Notificação' },
 ];
 
-/** Um ponto por serviço: respondendo, sem resposta ou consultando. */
-function SaudeServicos() {
+/** Situação de cada serviço em pílula: ponto + nome; a palavra da situação vai para leitores de tela e para o título. */
+export function SaudeServicos({ titulo = true }: { titulo?: boolean }) {
   return (
     <ul className="servicos" aria-label="Situação dos serviços">
-      <li className="servicos__titulo"><Activity size={15} aria-hidden="true" /> Serviços</li>
+      {titulo && <li className="servicos__titulo">Serviços</li>}
       {SERVICOS.map((s) => <Servico key={s.nome} {...s} />)}
     </ul>
   );
 }
 
-function Servico({ nome, rotulo }: { nome: NomeServico; rotulo: string }) {
+export function useSaude(nome: NomeServico) {
   const leitura = useLeitura(['saude', nome], (sinal) => saude(nome, sinal), { intervaloMs: 10_000, limiteMs: 35_000 });
-  const estado = leitura.isError ? 'fora' : leitura.data?.status === 'ok' ? 'ok' : 'consultando';
-  const texto = estado === 'ok' ? 'respondendo' : estado === 'fora' ? 'sem resposta' : 'consultando';
+  return leitura.isError ? 'fora' : leitura.data?.status === 'ok' ? 'ok' : 'consultando';
+}
+
+function Servico({ nome, rotulo }: { nome: NomeServico; rotulo: string }) {
+  const estado = useSaude(nome);
+  const texto = estado === 'ok' ? 'respondendo' : estado === 'fora' ? 'fora do ar' : 'consultando';
   return (
     <li className={`servicos__item servicos__item--${estado}`} title={`${rotulo}: ${texto}`}>
       <span className="servicos__ponto" aria-hidden="true" />

@@ -1,7 +1,7 @@
 import { Link } from 'react-router';
 import type { Consulta, GradeAgenda, HorarioDaGrade, PedidoEspera } from '../../api/tipos';
 import { doProfissional, pedidoCompativel, turnoDe, TURNOS, type FiltroAgenda, type Turno } from '../../dominio/agenda';
-import { hora } from '../../dominio/datas';
+import { hoje, hora } from '../../dominio/datas';
 import { velho, type Frescor } from '../../dominio/frescor';
 import { Aviso, Carregando, Selo } from '../../ui/componentes';
 
@@ -41,18 +41,11 @@ export function GradeHorarios({ grade, frescor, dia, filtro, turno, consultasPor
   return (
     <section className="grade-agenda" aria-labelledby="titulo-grade">
       <header className="grade-agenda__topo">
-        <div>
-          <h3 id="titulo-grade" className="grade-agenda__titulo">Horários{turno && ` da ${TURNOS[turno].nome.toLowerCase()}`}</h3>
-          <p className="grade-agenda__resumo">
-            {livres ? `${livres} horário${livres > 1 ? 's' : ''} livre${livres > 1 ? 's' : ''}` : 'Nenhum horário livre'}
-            {velho(frescor) && ' (última leitura; pode estar desatualizada)'}
-          </p>
-        </div>
-        <ul className="legenda" aria-label="Legenda">
-          <li><span className="legenda__marca legenda__marca--livre" /> Livre</li>
-          <li><span className="legenda__marca legenda__marca--ocupado" /> Ocupado</li>
-          <li><span className="legenda__marca legenda__marca--bloqueado" /> Bloqueado</li>
-        </ul>
+        <h3 id="titulo-grade" className="grade-agenda__titulo">Horários{turno && ` da ${TURNOS[turno].nome.toLowerCase()}`}</h3>
+        <p className="grade-agenda__resumo">
+          {livres ? `${livres} livre${livres > 1 ? 's' : ''}${dia === hoje() ? ' hoje' : ''}` : 'Nenhum horário livre'}
+          {velho(frescor) && ' (última leitura; pode estar desatualizada)'}
+        </p>
       </header>
 
       {linhas.length === 0 && <p className="nota">Nenhum profissional neste filtro.</p>}
@@ -61,8 +54,9 @@ export function GradeHorarios({ grade, frescor, dia, filtro, turno, consultasPor
           <li key={p.profissionalId} className="grade-linha">
             <div className="grade-linha__quem">
               <span className="grade-linha__nome">{p.profissional}</span>
+              <span className="grade-linha__especialidade">{p.especialidade}</span>
               <span className="grade-linha__detalhe">
-                {p.especialidade} · {p.duracaoConsultaMinutos} min
+                {p.duracaoConsultaMinutos} min
                 {faixas.length > 0 && <> · {faixas.map((f) => `${f.inicio}–${f.fim}`).join(', ')}</>}
               </span>
               {!p.ativo && <Selo tom="neutro">Inativo</Selo>}
@@ -83,6 +77,11 @@ export function GradeHorarios({ grade, frescor, dia, filtro, turno, consultasPor
               )}
           </li>
         ))}
+      </ul>
+      <ul className="legenda" aria-label="Legenda">
+        <li><span className="legenda__marca legenda__marca--livre" /> Livre</li>
+        <li><span className="legenda__marca legenda__marca--ocupado" /> Ocupado</li>
+        <li><span className="legenda__marca legenda__marca--bloqueado" /> Bloqueado</li>
       </ul>
     </section>
   );
