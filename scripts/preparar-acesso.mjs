@@ -5,7 +5,11 @@ import { fileURLToPath } from 'node:url';
 // Cria apenas as credenciais que estiverem faltando; nunca substitui uma senha existente.
 const arquivo = fileURLToPath(new URL('../.env', import.meta.url));
 let texto = existsSync(arquivo) ? readFileSync(arquivo, 'utf8') : '';
-const valores = { AUTH_SECRET: randomBytes(32).toString('hex'), ADMIN_EMAIL: 'admin@clinica.local', ADMIN_SENHA: randomBytes(24).toString('base64url') };
+const valores = {
+  AUTH_SECRET: randomBytes(32).toString('hex'), ADMIN_EMAIL: 'admin@clinica.local', ADMIN_SENHA: randomBytes(24).toString('base64url'),
+  // Seed da demonstração (scripts/seed.mjs): roda no docker compose up e usa esta senha nas contas fictícias.
+  SEED_DEMO: 'true', SEED_SENHA: randomBytes(12).toString('base64url'),
+};
 let alterado = false;
 for (const [chave, valor] of Object.entries(valores)) {
   const linha = new RegExp(`^${chave}=(.*)$`, 'm');
@@ -16,4 +20,4 @@ for (const [chave, valor] of Object.entries(valores)) {
   else texto += `${texto && !texto.endsWith('\n') ? '\n' : ''}${chave}=${valor}\n`;
 }
 if (alterado) writeFileSync(arquivo, texto, { mode: 0o600 });
-console.log('Configuração de acesso pronta. Consulte ADMIN_EMAIL e ADMIN_SENHA no .env local.');
+console.log('Configuração de acesso pronta. Consulte ADMIN_EMAIL, ADMIN_SENHA e SEED_SENHA no .env local.');

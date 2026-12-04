@@ -13,7 +13,9 @@ services:
       - ./infra/rabbitmq/definitions.json:/etc/rabbitmq/definitions.json:ro
       - rabbitmq-dados:/var/lib/rabbitmq
     healthcheck:
-      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]
+      # Como usuário rabbitmq: rodando como root, a CLI podia criar o .erlang.cookie antes do servidor,
+      # com dono root e modo 400, e o servidor caía com "eacces" (corrida no primeiro start de um volume novo).
+      test: ["CMD", "su-exec", "rabbitmq", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]
       interval: 5s
       timeout: 5s
       retries: 20
@@ -198,6 +200,32 @@ services:
       timeout: 3s
       retries: 6
       start_period: 20s
+      start_interval: 2s
+
+  # Carga de dados fictícios (scripts/seed.mjs) pela API, depois que tudo está saudável. Idempotente.
+  # Fica no ar e só vira "healthy" ao terminar, para o `up --wait` devolver o controle com a agenda pronta.
+  # Desligado por padrão (ambientes isolados de teste usam .env.example); `npm run preparar:acesso` liga no .env local.
+  seed:
+    image: node:24-alpine
+    working_dir: /app
+    command: ["sh", "-c", "node scripts/seed.mjs && touch /tmp/pronto && exec sleep infinity"]
+    restart: "no"
+    init: true
+    volumes:
+      - ./scripts:/app/scripts:ro
+    environment:
+      SEED_DEMO: ${SEED_DEMO:-false}
+      SEED_SENHA: ${SEED_SENHA:-}
+      SEED_BASE_URL: http://recepcao
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      ADMIN_SENHA: ${ADMIN_SENHA:-}
+    depends_on:
+      recepcao: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "test", "-f", "/tmp/pronto"]
+      interval: 2s
+      retries: 3
+      start_period: 300s
       start_interval: 2s
 
 volumes:
