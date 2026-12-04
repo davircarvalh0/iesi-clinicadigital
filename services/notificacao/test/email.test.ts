@@ -1,28 +1,86 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { CanalEmail, lerDestinosEmail } from '../src/canais/canal-email';
+import { CanalEmail, chaveIdempotenciaEmail, lerDestinosEmail, montarMensagem, remetenteEmailValido } from '../src/canais/canal-email';
 import { CanalLog } from '../src/canais/canal-log';
 import { EnvioIncerto, FalhaEnvio, type MensagemLembrete } from '../src/canais/canal-envio';
 import { descreverEnvio } from '../src/canais/configuracao-envio';
 
 const mensagem: MensagemLembrete = {
   email: 'paciente@example.test', telefone: '5581900000000', pacienteNome: 'Paciente Teste',
-  profissional: 'Profissional Teste', especialidade: 'Teste', inicioConsulta: new Date('2031-03-11T13:30:00Z'),
+  profissional: 'Profissional Teste', especialidade: 'Cardiologia', inicioConsulta: new Date('2031-03-11T13:30:00Z'),
+  chaveIdempotencia: 'lembrete/teste-1/ev-1/0',
 };
-const cfg = { token: 'ficticio', remetente: 'clinica@example.test', destinosPermitidos: lerDestinosEmail(mensagem.email!) };
+const cfg = { token: 'ficticio', remetente: 'Clínica Digital <lembretes@clinica.example.test>', destinosPermitidos: lerDestinosEmail(mensagem.email!) };
 
-test('Resend recebe a mensagem personalizada e devolve o identificador de aceite', async () => {
+test('Resend recebe a mensagem personalizada, Idempotency-Key e devolve o identificador de aceite', async () => {
   const canal = new CanalEmail(cfg, async (url, init) => {
     assert.equal(url, 'https://api.resend.com/emails');
+    const headers = init?.headers as Record<string, string>;
+    assert.equal(headers['Idempotency-Key'], 'lembrete/teste-1/ev-1/0');
     const corpo = JSON.parse(String(init?.body));
     assert.deepEqual(corpo.to, [mensagem.email]);
     assert.equal(corpo.from, cfg.remetente);
     assert.match(corpo.text, /Paciente Teste/);
     assert.match(corpo.text, /Profissional Teste/);
+    assert.match(corpo.text, /Cardiologia/);
     assert.match(corpo.text, /10:30/);
     return Response.json({ id: 'email-teste' });
   });
   assert.deepEqual(await canal.enviar(mensagem), { status: 'aceito_provedor', modoEnvio: 'real', canalEnvio: 'email', idExterno: 'email-teste' });
+});
+
+test('modelo da mensagem usa horário local da clínica (America/Recife) e inclui especialidade', () => {
+  // 2031-03-11T01:15:00Z é 10/03/2031 às 22:15 em America/Recife (UTC-3).
+  const msg = montarMensagem({ ...mensagem, inicioConsulta: new Date('2031-03-11T01:15:00Z') });
+  assert.match(msg.subject, /Lembrete de consulta/);
+  assert.match(msg.text, /10 de março de 2031/);
+  assert.match(msg.text, /22:15/);
+  assert.match(msg.text, /Cardiologia/);
+});
+
+test('validação de remetente e descrição do modo de envio por e-mail em homologação', () => {
+  assert.equal(remetenteEmailValido('lembretes@clinica.example.test'), true);
+  assert.equal(remetenteEmailValido('Clínica Digital <lembretes@clinica.example.test>'), true);
+  assert.equal(remetenteEmailValido(''), false);
+  assert.equal(remetenteEmailValido('sem-arroba'), false);
+  assert.equal(remetenteEmailValido('Clínica <invalido>'), false);
+
+  const whatsapp = { token: '', phoneNumberId: '', destinosPermitidos: new Set<string>() };
+  assert.equal(descreverEnvio({ canalEnvio: 'email', whatsapp, email: { ...cfg, remetente: 'invalido' } }).modo, 'simulado');
+  const semDestinos = descreverEnvio({ canalEnvio: 'email', whatsapp, email: { ...cfg, destinosPermitidos: new Set() } });
+  assert.equal(semDestinos.modo, 'real');
+  assert.equal(semDestinos.destinosPermitidos, 0);
+  assert.match(semDestinos.motivo, /sem destino de teste configurado/i);
+  const umDestino = descreverEnvio({ canalEnvio: 'email', whatsapp, email: cfg });
+  assert.equal(umDestino.modo, 'real');
+  assert.equal(umDestino.destinosPermitidos, 1);
+  assert.match(umDestino.motivo, /1 destino\(s\) de teste/);
+  const todos = descreverEnvio({ canalEnvio: 'email', whatsapp, email: { ...cfg, destinosPermitidos: 'todos' } });
+  assert.equal(todos.destinosPermitidos, 'todos');
+  assert.match(todos.motivo, /qualquer destino/);
+});
+
+test('chave de idempotência mantém igual nas novas tentativas e muda na remarcação, reenvio após falha ou troca de e-mail', () => {
+  const base = {
+    idLembrete: 'lem-1',
+    idEventoConsulta: 'ev-1',
+    inicioConsulta: new Date('2031-03-11T13:30:00Z'),
+    email: 'Paciente@Example.Test',
+    cicloReenvio: 0,
+  };
+  const k1 = chaveIdempotenciaEmail(base);
+  const k1Repetida = chaveIdempotenciaEmail({ ...base, email: '  paciente@example.test ' });
+  assert.equal(k1, k1Repetida);
+  assert.ok(k1.length <= 256);
+
+  const kRemarcada = chaveIdempotenciaEmail({ ...base, idEventoConsulta: 'ev-2', inicioConsulta: new Date('2031-03-12T13:30:00Z') });
+  assert.notEqual(k1, kRemarcada);
+
+  const kReenvio = chaveIdempotenciaEmail({ ...base, cicloReenvio: 1 });
+  assert.notEqual(k1, kReenvio);
+
+  const kOutroEmail = chaveIdempotenciaEmail({ ...base, email: 'novo@example.test' });
+  assert.notEqual(k1, kOutroEmail);
 });
 
 test('endereço ausente ou fora da lista não chama o provedor', async () => {

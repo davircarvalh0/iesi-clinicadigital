@@ -9,6 +9,8 @@ export interface MensagemLembrete {
   especialidade: string;
   profissional: string;
   inicioConsulta: Date;
+  /** Chave de idempotência para evitar duplicidade nas novas tentativas do mesmo envio (Resend). */
+  chaveIdempotencia?: string;
 }
 
 export type ResultadoEnvio =

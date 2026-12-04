@@ -2,6 +2,7 @@ import type { Lembrete, Prisma } from '../../generated/prisma';
 import { registrarAtividade, type DadosAtividade } from '../atividades/registro';
 import { verificarAutorizacao } from '../autorizacoes/servico';
 import type { CanalEnvio } from '../canais';
+import { chaveIdempotenciaEmail } from '../canais/canal-email';
 import { EnvioIncerto, FalhaEnvio } from '../canais/canal-envio';
 import { paraFormatoInternacional } from '../canais/telefone';
 import { prisma } from '../db';
@@ -268,6 +269,15 @@ async function tentarEnvio(canal: CanalEnvio, lembrete: Lembrete): Promise<Desfe
     const contato = canal.canalContato === 'email' && lembrete.pacienteCpf
       ? await prisma.contatoPaciente.findUnique({ where: { cpf: lembrete.pacienteCpf }, select: { email: true, nome: true } })
       : null;
+    const chaveIdempotencia = canal.canalContato === 'email' && contato?.email
+      ? chaveIdempotenciaEmail({
+          idLembrete: lembrete.id,
+          idEventoConsulta: lembrete.idEventoConsulta,
+          inicioConsulta: lembrete.inicioConsulta,
+          email: contato.email,
+          cicloReenvio: lembrete.cicloReenvio,
+        })
+      : undefined;
     const resultado = await canal.enviar({
       telefone: paraFormatoInternacional(lembrete.telefone),
       email: contato?.email,
@@ -275,6 +285,7 @@ async function tentarEnvio(canal: CanalEnvio, lembrete: Lembrete): Promise<Desfe
       especialidade: lembrete.especialidade,
       profissional: lembrete.profissional,
       inicioConsulta: lembrete.inicioConsulta,
+      chaveIdempotencia,
     });
     return { ok: true, resultado };
   } catch (erro) {

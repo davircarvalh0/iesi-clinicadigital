@@ -15,6 +15,7 @@ export async function trilhaDoLembrete(idConsulta: string) {
     where: { idConsulta },
     select: {
       id: true, idConsulta: true, status: true, inicioConsulta: true, enviarEm: true, enviadoEm: true,
+      entregueEm: true, devolvidoEm: true,
       tentativas: true, motivoFalha: true, modoEnvio: true, canalEnvio: true, idExterno: true, idEventoConsulta: true,
       incertoResolvidoEm: true,
     },
