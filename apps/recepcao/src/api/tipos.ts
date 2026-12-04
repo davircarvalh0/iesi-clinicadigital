@@ -266,6 +266,7 @@ export interface LembreteNoPainel {
   canalEnvio: CanalEnvio | null;
   idExterno: string | null;
   incertoResolvidoEm: string | null;
+  consultaCanceladaEm?: string | null;
   atualizadoEm: string;
 }
 
@@ -316,6 +317,7 @@ export interface Trilha {
     inicioConsulta: string;
     idEventoConsulta: string | null;
     incertoResolvidoEm: string | null;
+    consultaCanceladaEm?: string | null;
   };
   tentativas: Tentativa[];
   atividades: { id: string; acao: string; descricao: string; idEvento: string | null; ocorridoEm: string }[];

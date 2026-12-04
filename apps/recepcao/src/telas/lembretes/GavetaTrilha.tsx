@@ -37,7 +37,8 @@ export function GavetaTrilha({ lembrete, aoFechar }: { lembrete: LembreteNoPaine
   });
   const t = trilha.data;
   const status = t?.lembrete.status ?? lembrete.status;
-  const decidir = status === 'incerto' && !(t?.lembrete.incertoResolvidoEm ?? lembrete.incertoResolvidoEm);
+  const consultaCanceladaEm = t?.lembrete.consultaCanceladaEm ?? lembrete.consultaCanceladaEm ?? null;
+  const decidir = status === 'incerto' && !(t?.lembrete.incertoResolvidoEm ?? lembrete.incertoResolvidoEm) && !consultaCanceladaEm;
   const resolverFalha = status === 'devolvido' || status === 'falhou';
   const entregueEm = t?.lembrete.entregueEm ?? lembrete.entregueEm;
   const devolvidoEm = t?.lembrete.devolvidoEm ?? lembrete.devolvidoEm;
@@ -68,6 +69,7 @@ export function GavetaTrilha({ lembrete, aoFechar }: { lembrete: LembreteNoPaine
           status={status}
           inicioConsulta={inicioConsulta}
           motivoFalha={motivoFalha}
+          consultaCanceladaEm={consultaCanceladaEm}
         />
       )}
 
@@ -127,12 +129,13 @@ function DecisaoIncerto({ idConsulta }: { idConsulta: string }) {
 
 /** Ação clara da recepção quando o e-mail foi devolvido (bounce) ou o envio falhou. */
 function AcaoFalha({
-  idConsulta, status, inicioConsulta, motivoFalha,
-}: { idConsulta: string; status: 'devolvido' | 'falhou'; inicioConsulta: string; motivoFalha: string | null }) {
+  idConsulta, status, inicioConsulta, motivoFalha, consultaCanceladaEm,
+}: { idConsulta: string; status: 'devolvido' | 'falhou'; inicioConsulta: string; motivoFalha: string | null; consultaCanceladaEm: string | null }) {
   const cliente = useQueryClient();
   const [confirmando, setConfirmando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const consultaFutura = new Date(inicioConsulta).getTime() > Date.now();
+  const podeReenviar = consultaFutura && !consultaCanceladaEm;
   const reenviar = useMutation({
     mutationFn: () => notificacao.reenviar(idConsulta),
     onSuccess: async () => {
@@ -152,18 +155,24 @@ function AcaoFalha({
       <p className="decisao__titulo">{status === 'devolvido' ? 'E-mail devolvido pelo provedor' : 'O envio do lembrete falhou'}</p>
       {motivoFalha && <p className="decisao__texto"><strong>Motivo:</strong> {motivoFalha}.</p>}
       <p className="decisao__texto">
-        {status === 'devolvido'
-          ? 'Confira e corrija o e-mail no cadastro do paciente antes de reenviar, ou confirme a consulta por telefone.'
-          : 'Você pode tentar reenviar o lembrete agora ou entrar em contato com o paciente por telefone.'}
+        {consultaCanceladaEm
+          ? 'A consulta foi cancelada após o envio; o histórico da devolução permanece registrado na trilha.'
+          : status === 'devolvido'
+            ? 'Confira e corrija o e-mail no cadastro do paciente antes de reenviar, ou confirme a consulta por telefone.'
+            : 'Você pode tentar reenviar o lembrete agora ou entrar em contato com o paciente por telefone.'}
       </p>
-      {consultaFutura ? (
+      {podeReenviar ? (
         <div className="decisao__acoes">
           <button type="button" className="botao botao--primario" onClick={() => { setErro(null); setConfirmando(true); }}>
             Reenviar lembrete
           </button>
         </div>
       ) : (
-        <p className="nota">A consulta já começou; não é mais possível reenviar este lembrete.</p>
+        <p className="nota">
+          {consultaCanceladaEm
+            ? 'A consulta foi cancelada; não é possível reenviar este lembrete.'
+            : 'A consulta já começou; não é mais possível reenviar este lembrete.'}
+        </p>
       )}
       {confirmando && (
         <Confirmacao

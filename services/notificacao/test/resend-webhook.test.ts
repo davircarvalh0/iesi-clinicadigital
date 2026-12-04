@@ -3,6 +3,8 @@ import { createHmac } from 'node:crypto';
 import { describe, test } from 'node:test';
 import { assinaturaResendValida, extrairEventoResend } from '../src/webhooks/resend';
 import { transicaoWebhookEmail } from '../src/webhooks/servico';
+import { ErroHttp } from '../src/http/erros';
+import { validarReenvioComFalha } from '../src/lembretes/resolucao';
 
 const SEGREDO_BRUTO = Buffer.from('segredo-teste-resend-webhook-12345');
 const SEGREDO = `whsec_${SEGREDO_BRUTO.toString('base64')}`;
@@ -77,6 +79,20 @@ describe('Resend webhook: extração de evento e transições de estado', () => 
     // Atraso registra atividade sem mudar status.
     const atraso = transicaoWebhookEmail('aceito_provedor', 'email.delivery_delayed');
     assert.ok(atraso && atraso.novoStatus === undefined && atraso.acao === 'lembrete.atraso_entrega');
+  });
+
+  test('bloqueia reenvio de lembrete devolvido ou com falha quando a consulta foi cancelada', () => {
+    const agora = new Date('2026-12-04T12:00:00Z');
+    const futuro = new Date('2026-12-05T12:00:00Z');
+    assert.throws(
+      () => validarReenvioComFalha({ status: 'devolvido', inicioConsulta: futuro, consultaCanceladaEm: agora }, agora),
+      (erro: unknown) => erro instanceof ErroHttp && erro.status === 409 && /cancelada/i.test(erro.message),
+    );
+    assert.throws(
+      () => validarReenvioComFalha({ status: 'falhou', inicioConsulta: futuro, consultaCanceladaEm: agora }, agora),
+      (erro: unknown) => erro instanceof ErroHttp && erro.status === 409 && /cancelada/i.test(erro.message),
+    );
+    assert.doesNotThrow(() => validarReenvioComFalha({ status: 'devolvido', inicioConsulta: futuro, consultaCanceladaEm: null }, agora));
   });
 });
 
@@ -208,6 +224,185 @@ describe('Ciclo completo de lembretes por e-mail com banco', { skip: !process.en
       }
     } finally {
       await prisma.eventoWebhookEmail.deleteMany({ where: { idConsulta } });
+      await prisma.atividade.deleteMany({ where: { idConsulta } });
+      await prisma.lembrete.deleteMany({ where: { idConsulta } });
+      await prisma.autorizacaoContato.deleteMany({ where: { cpf } });
+      await prisma.contatoPaciente.deleteMany({ where: { cpf } });
+    }
+  });
+
+  test('webhook antecipado (antes da gravação do idExterno) fica pendente e é reaplicado ao salvar o aceite', async (t) => {
+    process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;
+    process.env.RABBITMQ_URL = 'amqp://localhost';
+    const { prisma } = await import('../src/db');
+    const { programar } = await import('../src/lembretes/servico');
+    const { iniciarRotinaEnvio } = await import('../src/envio/rotina-envio');
+    const { tratarEvento } = await import('../src/consumidor/tratadores');
+    const { CanalEmail, lerDestinosEmail } = await import('../src/canais/canal-email');
+    const { processarEventoWebhookEmail } = await import('../src/webhooks/servico');
+    const { criarEnvelope } = await import('@clinica/eventos');
+    t.after(() => prisma.$disconnect());
+
+    const cpf = '00000032002';
+    const email = 'webhook-cedo@example.test';
+    const idConsulta = crypto.randomUUID();
+    const idExterno = `re_cedo_${idConsulta.slice(0, 8)}`;
+    const idEventoWebhook = `svix-cedo-${idConsulta.slice(0, 8)}`;
+    const cfg = { token: 're_test', remetente: 'Clínica Digital <lembretes@clinica.example.test>', destinosPermitidos: lerDestinosEmail(email) };
+
+    await prisma.eventoWebhookEmail.deleteMany({ where: { idExterno } });
+    await prisma.atividade.deleteMany({ where: { idConsulta } });
+    await prisma.lembrete.deleteMany({ where: { idConsulta } });
+    await prisma.autorizacaoContato.deleteMany({ where: { cpf } });
+    await prisma.contatoPaciente.deleteMany({ where: { cpf } });
+
+    try {
+      await prisma.$transaction(async (tx) => {
+        await tratarEvento(tx, criarEnvelope({
+          tipo: 'paciente.atualizado', origem: 'cadastro', id_correlacao: idConsulta,
+          payload: { id_paciente: idConsulta, cpf, nome: 'Paciente Webhook Cedo', telefone: '81900000002', email, revisao: 1 },
+        }));
+        await tx.autorizacaoContato.create({
+          data: { cpf, canal: 'email', idPaciente: idConsulta, situacao: 'autorizado', versao: 1, registradoEm: new Date() },
+        });
+        await programar(tx, {
+          id_consulta: idConsulta,
+          paciente: { cpf, nome: 'Paciente Webhook Cedo', telefone: '81900000002' },
+          profissional: 'Dra. Teste',
+          especialidade: 'Cardiologia',
+          inicio: new Date(Date.now() + 3_600_000).toISOString(),
+          sequencia: 1,
+        }, `${idConsulta}-ev-1`);
+      });
+
+      // Webhook chega ANTES de a rotina gravar idExterno no banco.
+      const antes = await processarEventoWebhookEmail({
+        idEvento: idEventoWebhook,
+        tipo: 'email.delivered',
+        idExterno,
+        ocorridoEm: new Date(),
+      });
+      assert.equal(antes.processado, false);
+      const pendente = await prisma.eventoWebhookEmail.findUniqueOrThrow({ where: { idEvento: idEventoWebhook } });
+      assert.equal(pendente.aplicadoEm, null);
+
+      // Agora a rotina envia e recebe o mesmo idExterno: deve reaplicar o evento pendente automaticamente.
+      const parar = iniciarRotinaEnvio(new CanalEmail(cfg, async () => Response.json({ id: idExterno })), 20, 1);
+      try {
+        const limite = Date.now() + 5000;
+        let l = await prisma.lembrete.findUniqueOrThrow({ where: { idConsulta } });
+        while (['programado', 'enviando'].includes(l.status) && Date.now() < limite) {
+          await new Promise((r) => setTimeout(r, 30));
+          l = await prisma.lembrete.findUniqueOrThrow({ where: { idConsulta } });
+        }
+        assert.equal(l.status, 'entregue');
+        assert.ok(l.entregueEm);
+        const aplicado = await prisma.eventoWebhookEmail.findUniqueOrThrow({ where: { idEvento: idEventoWebhook } });
+        assert.ok(aplicado.aplicadoEm);
+        assert.equal(aplicado.idConsulta, idConsulta);
+      } finally {
+        parar();
+      }
+    } finally {
+      await prisma.eventoWebhookEmail.deleteMany({ where: { idExterno } });
+      await prisma.atividade.deleteMany({ where: { idConsulta } });
+      await prisma.lembrete.deleteMany({ where: { idConsulta } });
+      await prisma.autorizacaoContato.deleteMany({ where: { cpf } });
+      await prisma.contatoPaciente.deleteMany({ where: { cpf } });
+    }
+  });
+
+  test('devolução após cancelamento preserva trilha e bloqueia reenvio na API (409)', async (t) => {
+    process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;
+    process.env.RABBITMQ_URL = 'amqp://localhost';
+    const { prisma } = await import('../src/db');
+    const { programar, cancelar } = await import('../src/lembretes/servico');
+    const { iniciarRotinaEnvio } = await import('../src/envio/rotina-envio');
+    const { tratarEvento } = await import('../src/consumidor/tratadores');
+    const { CanalEmail, lerDestinosEmail } = await import('../src/canais/canal-email');
+    const { processarEventoWebhookEmail } = await import('../src/webhooks/servico');
+    const { reenviarLembreteComFalha } = await import('../src/lembretes/resolucao');
+    const { criarEnvelope } = await import('@clinica/eventos');
+    t.after(() => prisma.$disconnect());
+
+    const cpf = '00000032003';
+    const email = 'bounce-cancelado@example.test';
+    const idConsulta = crypto.randomUUID();
+    const idExterno = `re_canc_${idConsulta.slice(0, 8)}`;
+    const cfg = { token: 're_test', remetente: 'Clínica Digital <lembretes@clinica.example.test>', destinosPermitidos: lerDestinosEmail(email) };
+
+    await prisma.eventoWebhookEmail.deleteMany({ where: { idExterno } });
+    await prisma.atividade.deleteMany({ where: { idConsulta } });
+    await prisma.lembrete.deleteMany({ where: { idConsulta } });
+    await prisma.autorizacaoContato.deleteMany({ where: { cpf } });
+    await prisma.contatoPaciente.deleteMany({ where: { cpf } });
+
+    try {
+      const inicioIso = new Date(Date.now() + 3_600_000).toISOString();
+      await prisma.$transaction(async (tx) => {
+        await tratarEvento(tx, criarEnvelope({
+          tipo: 'paciente.atualizado', origem: 'cadastro', id_correlacao: idConsulta,
+          payload: { id_paciente: idConsulta, cpf, nome: 'Paciente Cancelado', telefone: '81900000003', email, revisao: 1 },
+        }));
+        await tx.autorizacaoContato.create({
+          data: { cpf, canal: 'email', idPaciente: idConsulta, situacao: 'autorizado', versao: 1, registradoEm: new Date() },
+        });
+        await programar(tx, {
+          id_consulta: idConsulta,
+          paciente: { cpf, nome: 'Paciente Cancelado', telefone: '81900000003' },
+          profissional: 'Dra. Teste',
+          especialidade: 'Cardiologia',
+          inicio: inicioIso,
+          sequencia: 1,
+        }, `${idConsulta}-ev-1`);
+      });
+
+      const parar = iniciarRotinaEnvio(new CanalEmail(cfg, async () => Response.json({ id: idExterno })), 20, 1);
+      try {
+        const limite = Date.now() + 5000;
+        let l = await prisma.lembrete.findUniqueOrThrow({ where: { idConsulta } });
+        while (['programado', 'enviando'].includes(l.status) && Date.now() < limite) {
+          await new Promise((r) => setTimeout(r, 30));
+          l = await prisma.lembrete.findUniqueOrThrow({ where: { idConsulta } });
+        }
+        assert.equal(l.status, 'aceito_provedor');
+      } finally {
+        parar();
+      }
+
+      // Consulta é cancelada depois do aceite
+      await prisma.$transaction(async (tx) => {
+        await cancelar(tx, {
+          id_consulta: idConsulta,
+          paciente: { cpf, nome: 'Paciente Cancelado', telefone: '81900000003' },
+          profissional: 'Dra. Teste',
+          especialidade: 'Cardiologia',
+          inicio: inicioIso,
+          sequencia: 2,
+        }, `${idConsulta}-ev-2`);
+      });
+
+      // Devolução chega depois do cancelamento
+      await processarEventoWebhookEmail({
+        idEvento: `svix-canc-${idConsulta.slice(0, 8)}`,
+        tipo: 'email.bounced',
+        idExterno,
+        ocorridoEm: new Date(),
+        motivo: 'E-mail devolvido pelo provedor (Permanent)',
+      });
+      const aposBounce = await prisma.lembrete.findUniqueOrThrow({ where: { idConsulta } });
+      assert.equal(aposBounce.status, 'devolvido');
+      assert.ok(aposBounce.consultaCanceladaEm);
+
+      // Reenvio deve ser recusado com 409 e não voltar para programado
+      await assert.rejects(
+        () => reenviarLembreteComFalha(idConsulta, 'Recepcionista Teste'),
+        (erro: unknown) => erro instanceof ErroHttp && erro.status === 409 && /cancelada/i.test(erro.message),
+      );
+      const final = await prisma.lembrete.findUniqueOrThrow({ where: { idConsulta } });
+      assert.equal(final.status, 'devolvido');
+    } finally {
+      await prisma.eventoWebhookEmail.deleteMany({ where: { idExterno } });
       await prisma.atividade.deleteMany({ where: { idConsulta } });
       await prisma.lembrete.deleteMany({ where: { idConsulta } });
       await prisma.autorizacaoContato.deleteMany({ where: { cpf } });

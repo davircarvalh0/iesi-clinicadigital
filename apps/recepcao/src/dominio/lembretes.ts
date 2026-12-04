@@ -26,9 +26,13 @@ const ENCERRADAS: StatusLembrete[] = ['simulado', 'aceito_provedor', 'entregue',
 export type AcaoLembrete = 'decidir' | 'resolver_falha' | 'ver_trilha';
 
 /** Define qual ação principal a recepção deve ver na linha do lembrete. */
-export function acaoDoLembrete(status: StatusLembrete, incertoResolvidoEm: string | null): AcaoLembrete {
-  if (status === 'incerto' && !incertoResolvidoEm) return 'decidir';
-  if (status === 'devolvido' || status === 'falhou') return 'resolver_falha';
+export function acaoDoLembrete(
+  status: StatusLembrete,
+  incertoResolvidoEm: string | null,
+  consultaCanceladaEm?: string | null,
+): AcaoLembrete {
+  if (status === 'incerto' && !incertoResolvidoEm && !consultaCanceladaEm) return 'decidir';
+  if ((status === 'devolvido' || status === 'falhou') && !consultaCanceladaEm) return 'resolver_falha';
   return 'ver_trilha';
 }
 

@@ -7,6 +7,7 @@ import { EnvioIncerto, FalhaEnvio } from '../canais/canal-envio';
 import { paraFormatoInternacional } from '../canais/telefone';
 import { prisma } from '../db';
 import { MOTIVO_CONSULTA_INICIADA } from '../lembretes/horario';
+import { aplicarEventosWebhookPendentes } from '../webhooks/servico';
 
 export const MOTIVO_INTERROMPIDO =
   'Envio interrompido sem confirmação do WhatsApp (o serviço parou durante a chamada): a mensagem pode ter sido enviada';
@@ -205,24 +206,43 @@ async function enviar(canal: CanalEnvio, lembrete: Lembrete, maxTentativas: numb
       dados: Prisma.LembreteUpdateManyMutationInput,
       atividade: DadosAtividade,
       desfecho: Prisma.TentativaEnvioUpdateInput,
+      aposSalvar?: (tx: Prisma.TransactionClient) => Promise<void>,
     ) {
       return prisma.$transaction(async (tx) => {
         await tx.tentativaEnvio.update({ where: { id: tentativaRegistrada }, data: { ...desfecho, concluidaEm: new Date() } });
         const { count } = await tx.lembrete.updateMany({ where: { id: idLembrete, status: 'enviando' }, data: dados });
-        if (count) await registrarAtividade(atividade, tx);
+        if (count) {
+          await registrarAtividade(atividade, tx);
+          if (aposSalvar) await aposSalvar(tx);
+        }
         return count > 0;
       });
     }
 
     if (tentativa.ok) {
       const resultado = tentativa.resultado;
-      await finalizarReserva({ ...resultado, enviadoEm: new Date(), tentativas, motivoFalha: null, incertoResolvidoEm: null }, {
-        ...base,
-        acao: resultado.status === 'simulado' ? 'lembrete.simulado' : 'lembrete.aceito_provedor',
-        descricao: resultado.status === 'simulado'
-          ? 'Envio simulado em log'
-          : resultado.canalEnvio === 'email' ? 'Provedor de e-mail aceitou a mensagem para processamento' : 'WhatsApp aceitou a mensagem para processamento',
-      }, { resultado: resultado.status, idExterno: resultado.idExterno });
+      await finalizarReserva(
+        { ...resultado, enviadoEm: new Date(), tentativas, motivoFalha: null, incertoResolvidoEm: null },
+        {
+          ...base,
+          acao: resultado.status === 'simulado' ? 'lembrete.simulado' : 'lembrete.aceito_provedor',
+          descricao: resultado.status === 'simulado'
+            ? 'Envio simulado em log'
+            : resultado.canalEnvio === 'email' ? 'Provedor de e-mail aceitou a mensagem para processamento' : 'WhatsApp aceitou a mensagem para processamento',
+        },
+        { resultado: resultado.status, idExterno: resultado.idExterno },
+        resultado.status === 'aceito_provedor' && resultado.canalEnvio === 'email' && resultado.idExterno
+          ? async (tx) => {
+            await aplicarEventosWebhookPendentes(tx, {
+              id: idLembrete,
+              idConsulta: atual.idConsulta,
+              status: 'aceito_provedor',
+              idExterno: resultado.idExterno,
+              motivoFalha: null,
+            });
+          }
+          : undefined,
+      );
       return;
     }
 

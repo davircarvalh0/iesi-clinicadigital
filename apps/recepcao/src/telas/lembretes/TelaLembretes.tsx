@@ -92,7 +92,7 @@ export function TelaLembretes() {
             </thead>
             <tbody>
               {dados.itens.map((l) => {
-                const acao = acaoDoLembrete(l.status, l.incertoResolvidoEm);
+                const acao = acaoDoLembrete(l.status, l.incertoResolvidoEm, l.consultaCanceladaEm);
                 const precisaAtencao = acao !== 'ver_trilha';
                 return (
                 <tr key={l.id} className={precisaAtencao ? 'tabela__linha--atencao' : ''}>

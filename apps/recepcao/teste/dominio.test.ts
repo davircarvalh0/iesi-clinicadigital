@@ -72,9 +72,11 @@ describe('visibilidade de entrega, devolução e ação na aba Lembretes', () =>
     assert.ok(ORDEM_FILTROS.includes('entregue'));
   });
 
-  it('destaca ação clara para devolução, falha e envio sem confirmação', () => {
+  it('destaca ação clara para devolução, falha e envio sem confirmação, mas bloqueia reenvio se a consulta foi cancelada', () => {
     assert.equal(acaoDoLembrete('devolvido', null), 'resolver_falha');
     assert.equal(acaoDoLembrete('falhou', null), 'resolver_falha');
+    assert.equal(acaoDoLembrete('devolvido', null, '2026-12-04T12:00:00Z'), 'ver_trilha');
+    assert.equal(acaoDoLembrete('falhou', null, '2026-12-04T12:00:00Z'), 'ver_trilha');
     assert.equal(acaoDoLembrete('incerto', null), 'decidir');
     assert.equal(acaoDoLembrete('incerto', '2026-12-04T12:00:00Z'), 'ver_trilha');
     assert.equal(acaoDoLembrete('entregue', null), 'ver_trilha');

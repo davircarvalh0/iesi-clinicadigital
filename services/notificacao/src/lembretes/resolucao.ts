@@ -20,6 +20,9 @@ export async function resolverEnvioIncerto(idConsulta: string, entrada: unknown,
       throw new ErroHttp(409, `Só um envio sem confirmação pode ser resolvido. Situação atual: ${lembrete.status}.`);
     }
     if (lembrete.incertoResolvidoEm) throw new ErroHttp(409, 'Este envio incerto já foi mantido sem reenvio.');
+    if (acao === 'reenviar' && lembrete.consultaCanceladaEm) {
+      throw new ErroHttp(409, 'A consulta foi cancelada: não é possível reenviar este lembrete.');
+    }
     if (acao === 'reenviar' && lembrete.inicioConsulta <= agora) {
       throw new ErroHttp(409, 'A consulta já começou: não há lembrete a reenviar.');
     }
@@ -53,6 +56,21 @@ const esquemaSolicitante = z.string('Informe quem está solicitando o reenvio.')
   .min(2, 'Informe quem está solicitando o reenvio (2 a 80 caracteres).')
   .max(80, 'Informe quem está solicitando o reenvio (2 a 80 caracteres).');
 
+export function validarReenvioComFalha(
+  lembrete: { status: string; inicioConsulta: Date; consultaCanceladaEm: Date | null },
+  agora = new Date(),
+): void {
+  if (lembrete.status !== 'falhou' && lembrete.status !== 'devolvido') {
+    throw new ErroHttp(409, `Só um lembrete que falhou ou foi devolvido pode ser reenviado por esta ação. Situação atual: ${lembrete.status}.`);
+  }
+  if (lembrete.consultaCanceladaEm) {
+    throw new ErroHttp(409, 'A consulta foi cancelada: não é possível reenviar este lembrete.');
+  }
+  if (lembrete.inicioConsulta <= agora) {
+    throw new ErroHttp(409, 'A consulta já começou: não há lembrete a reenviar.');
+  }
+}
+
 /**
  * Reenvio explícito pela recepção após falha definitiva ou devolução (bounce).
  * Incrementa `cicloReenvio` para gerar nova chave de idempotência no Resend e recoloca o lembrete na fila.
@@ -67,12 +85,7 @@ export async function reenviarLembreteComFalha(
   return prisma.$transaction(async (tx) => {
     const lembrete = await tx.lembrete.findUnique({ where: { idConsulta } });
     if (!lembrete) throw new ErroHttp(404, 'Nenhum lembrete registrado para esta consulta.');
-    if (lembrete.status !== 'falhou' && lembrete.status !== 'devolvido') {
-      throw new ErroHttp(409, `Só um lembrete que falhou ou foi devolvido pode ser reenviado por esta ação. Situação atual: ${lembrete.status}.`);
-    }
-    if (lembrete.inicioConsulta <= agora) {
-      throw new ErroHttp(409, 'A consulta já começou: não há lembrete a reenviar.');
-    }
+    validarReenvioComFalha(lembrete, agora);
 
     const { count } = await tx.lembrete.updateMany({
       where: { id: lembrete.id, status: lembrete.status, atualizadoEm: lembrete.atualizadoEm },

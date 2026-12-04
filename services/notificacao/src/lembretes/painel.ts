@@ -75,6 +75,7 @@ const camposPainel = {
   canalEnvio: true,
   idExterno: true,
   incertoResolvidoEm: true,
+  consultaCanceladaEm: true,
   atualizadoEm: true,
 } satisfies Prisma.LembreteSelect;
 

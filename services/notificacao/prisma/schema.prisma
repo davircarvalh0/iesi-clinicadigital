@@ -240,16 +240,19 @@ model RespostaWhatsapp {
 }
 
 /// Eventos de webhook do Resend (entrega, devolução, atraso). Idempotente por svix-id.
-/// Não guarda endereço de e-mail nem conteúdo da mensagem.
+/// Se o evento chegar antes da gravação do id_externo no lembrete, fica pendente (aplicado_em = null)
+/// e é reaplicado assim que o aceite do envio é salvo. Não guarda e-mail nem conteúdo da mensagem.
 model EventoWebhookEmail {
-  idEvento   String   @id @map("id_evento")
-  idExterno  String   @map("id_externo")
+  idEvento   String    @id @map("id_evento")
+  idExterno  String    @map("id_externo")
   tipo       String
-  idConsulta String?  @map("id_consulta")
-  ocorridoEm DateTime @map("ocorrido_em") @db.Timestamptz(3)
-  recebidoEm DateTime @default(now()) @map("recebido_em") @db.Timestamptz(3)
+  motivo     String?
+  idConsulta String?   @map("id_consulta")
+  ocorridoEm DateTime  @map("ocorrido_em") @db.Timestamptz(3)
+  recebidoEm DateTime  @default(now()) @map("recebido_em") @db.Timestamptz(3)
+  aplicadoEm DateTime? @map("aplicado_em") @db.Timestamptz(3)
 
-  @@index([idExterno])
+  @@index([idExterno, aplicadoEm])
   @@index([idConsulta])
   @@map("eventos_webhook_email")
 }

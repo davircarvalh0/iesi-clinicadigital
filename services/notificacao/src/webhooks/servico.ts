@@ -1,4 +1,4 @@
-import type { StatusLembrete } from '../../generated/prisma';
+import type { Prisma, StatusLembrete } from '../../generated/prisma';
 import { registrarAtividade, type Acao } from '../atividades/registro';
 import { prisma } from '../db';
 
@@ -23,6 +23,14 @@ export interface TransicaoWebhook {
   acao: Acao;
   descricao: string;
   motivoFalha?: string | null;
+}
+
+interface LembreteAlvoWebhook {
+  id: string;
+  idConsulta: string;
+  status: StatusLembrete;
+  idExterno: string | null;
+  motivoFalha: string | null;
 }
 
 /**
@@ -75,61 +83,137 @@ export function transicaoWebhookEmail(
   return null;
 }
 
+async function aplicarEventoNoLembrete(
+  tx: Prisma.TransactionClient,
+  lembrete: LembreteAlvoWebhook,
+  evento: EventoResendRecebido,
+): Promise<LembreteAlvoWebhook> {
+  const transicao = transicaoWebhookEmail(lembrete.status, evento.tipo, evento.motivo);
+  if (!transicao) return lembrete;
+
+  let proximoStatus = lembrete.status;
+  let proximoMotivo = lembrete.motivoFalha;
+
+  if (transicao.novoStatus === 'entregue') {
+    proximoStatus = 'entregue';
+    proximoMotivo = null;
+    await tx.lembrete.update({
+      where: { id: lembrete.id },
+      data: {
+        status: 'entregue',
+        entregueEm: evento.ocorridoEm,
+        motivoFalha: null,
+      },
+    });
+  } else if (transicao.novoStatus === 'devolvido') {
+    proximoStatus = 'devolvido';
+    proximoMotivo = transicao.motivoFalha ?? lembrete.motivoFalha;
+    await tx.lembrete.update({
+      where: { id: lembrete.id },
+      data: {
+        status: 'devolvido',
+        devolvidoEm: evento.ocorridoEm,
+        motivoFalha: proximoMotivo,
+      },
+    });
+  }
+
+  await registrarAtividade({
+    acao: transicao.acao,
+    descricao: transicao.descricao,
+    idEvento: evento.idEvento,
+    idConsulta: lembrete.idConsulta,
+  }, tx);
+
+  return { ...lembrete, status: proximoStatus, motivoFalha: proximoMotivo };
+}
+
+/**
+ * Reaplica eventos de webhook do Resend que chegaram antes de o backend gravar `idExterno` no lembrete.
+ * Deve ser chamada na mesma transação em que o aceite do envio (`aceito_provedor` + `idExterno`) é salvo.
+ */
+export async function aplicarEventosWebhookPendentes(
+  tx: Prisma.TransactionClient,
+  lembreteInicial: LembreteAlvoWebhook,
+): Promise<number> {
+  if (!lembreteInicial.idExterno) return 0;
+  const pendentes = await tx.eventoWebhookEmail.findMany({
+    where: { idExterno: lembreteInicial.idExterno, aplicadoEm: null },
+    orderBy: [{ ocorridoEm: 'asc' }, { recebidoEm: 'asc' }],
+  });
+  if (!pendentes.length) return 0;
+
+  let atual = lembreteInicial;
+  const agora = new Date();
+  for (const p of pendentes) {
+    atual = await aplicarEventoNoLembrete(tx, atual, {
+      idEvento: p.idEvento,
+      idExterno: p.idExterno,
+      tipo: p.tipo as TipoEventoResend,
+      ocorridoEm: p.ocorridoEm,
+      motivo: p.motivo ?? undefined,
+    });
+    await tx.eventoWebhookEmail.update({
+      where: { idEvento: p.idEvento },
+      data: { idConsulta: atual.idConsulta, aplicadoEm: agora },
+    });
+  }
+  return pendentes.length;
+}
+
 /**
  * Processa um evento de webhook do Resend de forma idempotente pelo `svix-id`.
- * Se o `idExterno` não pertencer a nenhum lembrete (ex.: e-mail de recuperação de senha), registra e ignora.
+ * Se o `idExterno` ainda não existir no banco (webhook chegou antes de gravar o aceite),
+ * guarda o evento como pendente (`aplicadoEm = null`) para ser reaplicado ao salvar `idExterno`.
  */
 export async function processarEventoWebhookEmail(evento: EventoResendRecebido): Promise<{ processado: boolean; duplicado?: boolean }> {
   return prisma.$transaction(async (tx) => {
-    const jaProcessado = await tx.eventoWebhookEmail.findUnique({ where: { idEvento: evento.idEvento } });
-    if (jaProcessado) return { processado: false, duplicado: true };
+    const existente = await tx.eventoWebhookEmail.findUnique({ where: { idEvento: evento.idEvento } });
+    if (existente?.aplicadoEm) return { processado: false, duplicado: true };
 
     const lembrete = await tx.lembrete.findFirst({
       where: { idExterno: evento.idExterno, canalEnvio: 'email' },
+      select: { id: true, idConsulta: true, status: true, idExterno: true, motivoFalha: true },
     });
 
-    await tx.eventoWebhookEmail.create({
-      data: {
-        idEvento: evento.idEvento,
-        idExterno: evento.idExterno,
-        tipo: evento.tipo,
-        idConsulta: lembrete?.idConsulta ?? null,
-        ocorridoEm: evento.ocorridoEm,
-      },
-    });
+    if (!lembrete) {
+      if (!existente) {
+        await tx.eventoWebhookEmail.create({
+          data: {
+            idEvento: evento.idEvento,
+            idExterno: evento.idExterno,
+            tipo: evento.tipo,
+            motivo: evento.motivo ?? null,
+            idConsulta: null,
+            ocorridoEm: evento.ocorridoEm,
+            aplicadoEm: null,
+          },
+        });
+      }
+      return { processado: false };
+    }
 
-    if (!lembrete) return { processado: false };
-
-    const transicao = transicaoWebhookEmail(lembrete.status, evento.tipo, evento.motivo);
-    if (!transicao) return { processado: true };
-
-    if (transicao.novoStatus === 'entregue') {
-      await tx.lembrete.update({
-        where: { id: lembrete.id },
-        data: {
-          status: 'entregue',
-          entregueEm: evento.ocorridoEm,
-          motivoFalha: null,
-        },
+    const agora = new Date();
+    if (existente) {
+      await tx.eventoWebhookEmail.update({
+        where: { idEvento: evento.idEvento },
+        data: { idConsulta: lembrete.idConsulta, motivo: evento.motivo ?? existente.motivo, aplicadoEm: agora },
       });
-    } else if (transicao.novoStatus === 'devolvido') {
-      await tx.lembrete.update({
-        where: { id: lembrete.id },
+    } else {
+      await tx.eventoWebhookEmail.create({
         data: {
-          status: 'devolvido',
-          devolvidoEm: evento.ocorridoEm,
-          motivoFalha: transicao.motivoFalha ?? lembrete.motivoFalha,
+          idEvento: evento.idEvento,
+          idExterno: evento.idExterno,
+          tipo: evento.tipo,
+          motivo: evento.motivo ?? null,
+          idConsulta: lembrete.idConsulta,
+          ocorridoEm: evento.ocorridoEm,
+          aplicadoEm: agora,
         },
       });
     }
 
-    await registrarAtividade({
-      acao: transicao.acao,
-      descricao: transicao.descricao,
-      idEvento: evento.idEvento,
-      idConsulta: lembrete.idConsulta,
-    }, tx);
-
+    await aplicarEventoNoLembrete(tx, lembrete, evento);
     return { processado: true };
   });
 }
