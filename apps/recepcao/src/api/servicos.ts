@@ -1,8 +1,8 @@
 import { chamar } from './cliente';
 import type {
   Acao, Ajuste, Atividade, Autorizacao, Canal, ConfiguracaoEnvio, Consulta, ConsultaPaciente, DadosNovaConsulta, Delegaveis,
-  Disponibilidade, EdicaoPaciente, EntradaAuditoriaAcesso, ErroNaFila, EstadoConsumo, EventoPublicado, HorariosDisponiveis, IntervaloDisponibilidade, Lembrete,
-  OrigemAutorizacao, PacienteDetalhado, PaginaLembretes, PaginaPacientes, Perfil, Permissoes, PermissoesDaConta, Profissional, ProfissionalPortal,
+  DadosPedidoEspera, Disponibilidade, EdicaoPaciente, EntradaAuditoriaAcesso, ErroNaFila, EstadoConsumo, EventoPublicado, GradeAgenda, HorariosDisponiveis, IntervaloDisponibilidade, Lembrete,
+  OrigemAutorizacao, PacienteDetalhado, PaginaLembretes, PaginaPacientes, PedidoEspera, Perfil, Permissoes, PermissoesDaConta, Profissional, ProfissionalPortal,
   Reprocessamento, Trilha, UsuarioListado, UsuarioSessao,
 } from './tipos';
 

@@ -38,11 +38,26 @@ rotasConsultas.get('/horarios-disponiveis', exigir('agenda.verHorarios', {
   res.json(await horariosDisponiveis(esquemaHorarios.parse(req.query)));
 });
 
+rotasConsultas.get('/grade', exigir('consulta.ver', { lista: true }), async (req, res) => {
+  const filtro = esquemaGrade.parse(req.query);
+  if (alcanceNaRota(res) === 'equipe') { res.json(await gradeDaAgenda(filtro)); return; }
+  const { profissionalId } = usuarioDe(res);
+  if (!profissionalId) {
+    res.json({ data: filtro.data, dias: filtro.dias, geradoEm: new Date().toISOString(), profissionais: [] });
+    return;
+  }
+  res.json(await gradeDaAgenda({ ...filtro, profissionalId }));
+});
+
 rotasConsultas.post('/solicitar', somentePaciente, async (req, res) => {
   res.status(201).json(await solicitar(usuarioDe(res).pacienteId!, esquemaSolicitacao.parse(req.body)));
 });
 
-rotasConsultas.post('/', exigir('consulta.agendar', { registro: doProfissionalPedido }), async (req, res) => {
+const exigirFila = exigir('filaEspera.gerenciar');
+rotasConsultas.post('/', exigir('consulta.agendar', { registro: doProfissionalPedido }), (req, res, next) => {
+  if (req.body?.idPedidoEspera !== undefined) return exigirFila(req, res, next);
+  next();
+}, async (req, res) => {
   const consulta = await servico.agendar(esquemaNovaConsulta.parse(req.body));
   res.status(201).json(consulta);
 });
@@ -67,6 +82,11 @@ const acaoDaSituacao = (req: Request): Acao => (req.body?.status === 'confirmada
 rotasConsultas.patch('/:id/status', exigir(acaoDaSituacao, { registro: daConsulta, ocultar: NAO_ENCONTRADA }), async (req, res) => {
   const { status } = esquemaSituacao.parse(req.body);
   res.json(await servico.mudarSituacao(id(req.params.id), status));
+});
+
+rotasConsultas.patch('/:id/chegada', exigir('consulta.registrarChegada', { registro: daConsulta, ocultar: NAO_ENCONTRADA }), async (req, res) => {
+  const { chegou } = z.object({ chegou: z.boolean('Informe se o paciente chegou.') }).strict().parse(req.body);
+  res.json(await servico.registrarChegada(id(req.params.id), chegou));
 });
 
 rotasConsultas.patch('/:id/confirmar', somentePaciente, async (req, res) => {

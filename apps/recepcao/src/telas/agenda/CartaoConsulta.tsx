@@ -1,7 +1,7 @@
 import { Bell, BellOff, CalendarClock, Check, CircleHelp, Clock, DoorOpen, Link2Off, Undo2, X } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
-import { pode } from '../../app/permissoes';
+import { alcanceDe, pode } from '../../app/permissoes';
 import { useUsuario } from '../../app/sessao';
 import type { Consulta, Lembrete } from '../../api/tipos';
 import { fimDaConsulta, podeFazerCheckin, textoDuracao } from '../../dominio/agenda';
@@ -35,6 +35,8 @@ export function CartaoConsulta({ consulta: c, lembrete, frescorLembretes, cancel
   const semLeitura = desconhecido(frescorLembretes);
   const pendencia = semLeitura ? null : pendenciaDe(c, lembrete);
   const usuario = useUsuario();
+  const alcanceChegada = alcanceDe(usuario, 'consulta.registrarChegada');
+  const podeRegistrarChegada = alcanceChegada === 'equipe' || (alcanceChegada === 'proprios' && c.profissionalId === usuario.profissionalId);
   const travado = cancelamento?.fase === 'enviando' || cancelamento?.fase === 'incerto'
     || situacao?.fase === 'enviando' || situacao?.fase === 'incerto' || chegada?.fase === 'enviando';
 
@@ -84,7 +86,17 @@ export function CartaoConsulta({ consulta: c, lembrete, frescorLembretes, cancel
                 <CalendarClock size={16} aria-hidden="true" /> Remarcar
               </button>
             )}
-            {c.status === 'agendada' && !jaComecou && pode(usuario, 'consulta.confirmar') && (
+            {podeRegistrarChegada && podeFazerCheckin(c) && (
+              <button type="button" className="botao botao--quieto" onClick={() => aoRegistrarChegada(true)} disabled={travado}>
+                <DoorOpen size={16} aria-hidden="true" /> {chegada?.fase === 'enviando' ? 'Registrando…' : 'Chegou'}
+              </button>
+            )}
+            {podeRegistrarChegada && c.chegadaEm && (
+              <button type="button" className="botao botao--quieto" onClick={() => aoRegistrarChegada(false)} disabled={travado} title="Desfazer o check-in">
+                <Undo2 size={16} aria-hidden="true" /> Desfazer chegada
+              </button>
+            )}
+            {c.status === 'agendada' && !jaComecou && !c.chegadaEm && pode(usuario, 'consulta.confirmar') && (
               <button type="button" className="botao botao--quieto" onClick={() => aoMudarSituacao('confirmada')} disabled={travado}>
                 <Check size={16} aria-hidden="true" /> Confirmar
               </button>

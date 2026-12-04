@@ -18,6 +18,7 @@ export const TELAS = {
   minhaAgenda: (u: UsuarioSessao) => alcanceDe(u, 'consulta.ver') === 'proprios',
   pacientes: (u: UsuarioSessao) => pode(u, 'paciente.ver'),
   lembretes: (u: UsuarioSessao) => pode(u, 'lembrete.ver'),
+  filaEspera: (u: UsuarioSessao) => podeNaEquipe(u, 'filaEspera.gerenciar'),
   equipe: (u: UsuarioSessao) => pode(u, 'profissional.gerenciar') || pode(u, 'funcionario.gerenciar') || pode(u, 'funcionario.ajustarPermissoes'),
   operacao: (u: UsuarioSessao) => pode(u, 'integracao.reprocessarErros'),
   /** Saúde dos serviços e eventos ao vivo na barra do topo. */
@@ -30,5 +31,6 @@ export function inicioDe(usuario: UsuarioSessao): string {
   if (TELAS.agenda(usuario)) return '/agenda';
   if (TELAS.minhaAgenda(usuario)) return '/minha-agenda';
   if (TELAS.equipe(usuario)) return '/administracao/equipe';
+  if (TELAS.filaEspera(usuario)) return '/fila-espera';
   return '/sem-acesso';
 }

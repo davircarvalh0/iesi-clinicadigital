@@ -32,8 +32,10 @@ indicadores, integração) só existem com alcance Equipe.
 | `consulta.remarcar` | Remarcar consultas | Equipe | Equipe | Equipe | — |
 | `consulta.cancelar` | Cancelar consultas | Equipe | Equipe | Equipe | — |
 | `consulta.confirmar` | Confirmar a presença do paciente | Equipe | Equipe | Equipe | — |
+| `consulta.registrarChegada` | Registrar ou desfazer a chegada do paciente | Equipe | Equipe | Equipe | — |
 | `consulta.registrarAtendimento` | Registrar a situação final da consulta (concluída ou falta) | Equipe | Equipe | Equipe | Próprios |
 | `agenda.verHorarios` | Ver os horários livres dos profissionais | Equipe | Equipe | Equipe | — |
+| `filaEspera.gerenciar` | Consultar e gerenciar os pedidos da fila de espera | Equipe | Equipe | Equipe | — |
 | `paciente.ver` | Ver o cadastro dos pacientes e suas autorizações de contato | Equipe | Equipe | Equipe | — |
 | `paciente.editarContato` | Corrigir nome e contato do paciente | Equipe | Equipe | Equipe | — |
 | `paciente.registrarAutorizacao` | Registrar autorização ou revogação de contato | Equipe | Equipe | Equipe | — |

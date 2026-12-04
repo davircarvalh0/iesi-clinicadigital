@@ -66,6 +66,7 @@ export function App() {
               <Route path="/pacientes" element={<Protegida permite={TELAS.pacientes}><TelaPacientes /></Protegida>} />
               <Route path="/pacientes/:id" element={<Protegida permite={TELAS.pacientes}><TelaPaciente /></Protegida>} />
               <Route path="/lembretes" element={<Protegida permite={TELAS.lembretes}><TelaLembretes /></Protegida>} />
+              <Route path="/fila-espera" element={<Protegida permite={TELAS.filaEspera}><TelaFilaEspera /></Protegida>} />
               <Route path="/minha-agenda" element={<Protegida permite={TELAS.minhaAgenda}><TelaMinhaAgenda /></Protegida>} />
               <Route path="/administracao/equipe" element={<Protegida permite={TELAS.equipe}><TelaEquipe /></Protegida>} />
               <Route path="/administracao/operacao" element={<Protegida permite={TELAS.operacao}><TelaOperacao /></Protegida>} />

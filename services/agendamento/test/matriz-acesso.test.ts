@@ -25,12 +25,15 @@ const profissional = (sufixo = '') => (dono: string) => `/profissionais/${dono}$
 const fixa = (caminho: string) => () => caminho;
 const ROTAS: Rota[] = [
   { acao: 'consulta.ver', metodo: 'GET', caminho: fixa('/consultas') },
+  { acao: 'consulta.ver', metodo: 'GET', caminho: fixa('/consultas/grade?data=2030-01-07') },
   { acao: 'consulta.ver', metodo: 'GET', caminho: consulta(), porRegistro: true },
   { acao: 'agenda.verHorarios', metodo: 'GET', caminho: fixa(`/consultas/horarios-disponiveis?profissionalId=${P1}&data=2030-01-07`) },
   { acao: 'consulta.agendar', metodo: 'POST', caminho: fixa('/consultas'), corpo: {} },
   { acao: 'consulta.remarcar', metodo: 'PATCH', caminho: consulta(), corpo: {}, porRegistro: true },
   { acao: 'consulta.cancelar', metodo: 'DELETE', caminho: consulta(), porRegistro: true },
   { acao: 'consulta.confirmar', metodo: 'PATCH', caminho: consulta('/status'), corpo: { status: 'confirmada' }, porRegistro: true },
+  { acao: 'consulta.registrarChegada', metodo: 'PATCH', caminho: consulta('/chegada'), corpo: { chegou: true }, porRegistro: true },
+  { acao: 'filaEspera.gerenciar', metodo: 'GET', caminho: fixa('/fila-espera') },
   { acao: 'consulta.registrarAtendimento', metodo: 'PATCH', caminho: consulta('/status'), corpo: { status: 'concluida' }, porRegistro: true },
   { acao: 'consulta.registrarAtendimento', metodo: 'PATCH', caminho: consulta('/status'), corpo: { status: 'falta' }, porRegistro: true },
   { acao: 'profissional.ver', metodo: 'GET', caminho: fixa('/profissionais') },

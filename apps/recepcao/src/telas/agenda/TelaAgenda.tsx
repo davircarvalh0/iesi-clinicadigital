@@ -3,7 +3,7 @@ import { ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { useLeitura } from '../../app/leitura';
-import { pode } from '../../app/permissoes';
+import { alcanceDe, TELAS } from '../../app/permissoes';
 import { useUsuario } from '../../app/sessao';
 import { agendamento, notificacao } from '../../api/servicos';
 import type { Consulta, Lembrete, StatusConsulta } from '../../api/tipos';
@@ -35,6 +35,9 @@ type NovaConsulta = { dia: string; sugestao?: { profissionalId: string; horario:
 
 export function TelaAgenda() {
   const usuario = useUsuario();
+  const alcanceAgendamento = alcanceDe(usuario, 'consulta.agendar');
+  const podeAgendar = alcanceAgendamento === 'equipe' || (alcanceAgendamento === 'proprios' && !!usuario.profissionalId);
+  const podeAcessarFila = TELAS.filaEspera(usuario);
   const cliente = useQueryClient();
   const [parametros, setParametros] = useSearchParams();
   const estado = lerEstadoAgenda(parametros);
@@ -55,7 +58,7 @@ export function TelaAgenda() {
   const cancelamentos = useCancelamentos(consultas.data, consultas.dataUpdatedAt);
   const situacoes = useMudancasSituacao(consultas.data, consultas.dataUpdatedAt);
   const chegadas = useChegadas();
-  const fila = useLeitura(['fila-espera'], agendamento.fila, { intervaloMs: INTERVALO_GRADE_MS });
+  const fila = useLeitura(['fila-espera'], agendamento.fila, { intervaloMs: INTERVALO_GRADE_MS, ativo: podeAcessarFila });
 
   const atualizarTudo = () => Promise.all([
     cliente.invalidateQueries({ queryKey: ['consultas'] }),
@@ -104,7 +107,10 @@ export function TelaAgenda() {
     />
   );
   const gradeDoDia = (turno?: Turno) => (
-    <GradeHorarios grade={grade.data} frescor={grade.frescor} dia={dia} filtro={filtro} turno={turno} consultasPorId={consultaPorId} fila={fila.data} aoEscolher={escolherHorario} />
+    <GradeHorarios grade={grade.data} frescor={grade.frescor} dia={dia} filtro={filtro} turno={turno} consultasPorId={consultaPorId}
+      fila={podeAcessarFila ? fila.data : undefined}
+      podeEscolher={(id) => alcanceAgendamento === 'equipe' || (alcanceAgendamento === 'proprios' && id === usuario.profissionalId)}
+      aoEscolher={escolherHorario} />
   );
 
   return (
@@ -112,7 +118,16 @@ export function TelaAgenda() {
       <CabecalhoTela
         titulo="Agenda"
         descricao={`${saudacao()}, ${usuario.nome.split(' ')[0]}. ${diaPorExtenso()}.`}
-        acoes={pode(usuario, 'consulta.agendar') && <button type="button" className="botao botao--primario" onClick={() => setNova(true)}><Plus size={18} aria-hidden="true" /> Nova consulta</button>}
+        acoes={podeAgendar && <button type="button" className="botao botao--primario" onClick={() => abrirNova()}><Plus size={18} aria-hidden="true" /> Nova consulta</button>}
+      />
+
+      <FiltrosAgenda
+        visao={visao}
+        filtro={filtro}
+        profissionais={profissionais.data}
+        contagem={contagem}
+        aoMudarVisao={(v) => mudar({ visao: v })}
+        aoMudarFiltro={(f) => mudar(f)}
       />
 
       <nav className="semana" aria-label="Dias da semana">
@@ -181,7 +196,7 @@ export function TelaAgenda() {
         <section className="dia-escolhido" aria-label="Consultas do dia">
           {consultas.data && doDia.length === 0 && (
             <Vazio titulo={filtroAtivo(filtro) ? 'Nenhuma consulta neste filtro' : dia < hoje() ? 'Nenhuma consulta neste dia' : 'Dia livre'}
-              acao={dia >= hoje() && <button type="button" className="botao botao--secundario" onClick={() => abrirNova()}>Agendar consulta</button>}>
+              acao={podeAgendar && dia >= hoje() && <button type="button" className="botao botao--secundario" onClick={() => abrirNova()}>Agendar consulta</button>}>
               {dia >= hoje() && !filtroAtivo(filtro) ? 'Não há consultas marcadas para este dia.' : undefined}
             </Vazio>
           )}
@@ -206,7 +221,7 @@ export function TelaAgenda() {
         <VisaoTurno key={dia} dia={dia} consultas={doFiltroProfissional} carregado={!!consultas.data} cartao={cartao} grade={gradeDoDia} />
       )}
 
-      {nova && (
+      {nova && podeAgendar && (
         <GavetaNovaConsulta
           key={`${nova.dia}-${nova.sugestao?.profissionalId}-${nova.sugestao?.horario}`}
           diaSugerido={nova.dia}

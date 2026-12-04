@@ -5,7 +5,7 @@ export type Perfil = 'administrador' | 'gerente' | 'recepcionista' | 'profission
 /** Ações da matriz de acesso (docs/matriz-acesso.md). Conferidas contra o código dos serviços em teste. */
 export const ACOES = [
   'consulta.ver', 'consulta.agendar', 'consulta.remarcar', 'consulta.cancelar', 'consulta.confirmar',
-  'consulta.registrarAtendimento', 'agenda.verHorarios', 'paciente.ver', 'paciente.editarContato',
+  'consulta.registrarChegada', 'consulta.registrarAtendimento', 'agenda.verHorarios', 'filaEspera.gerenciar', 'paciente.ver', 'paciente.editarContato',
   'paciente.registrarAutorizacao', 'paciente.abrirContaPortal', 'lembrete.ver', 'lembrete.resolver',
   'profissional.ver', 'profissional.gerenciar', 'profissional.definirDisponibilidade', 'indicadores.ver',
   'funcionario.gerenciar', 'funcionario.ajustarPermissoes', 'integracao.verEventos', 'integracao.reprocessarErros', 'conta.gerenciarPropria',

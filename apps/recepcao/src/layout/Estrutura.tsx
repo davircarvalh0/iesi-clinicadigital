@@ -43,6 +43,7 @@ export function Estrutura() {
           {TELAS.agenda(usuario) && <Item para="/agenda" icone={<CalendarDays size={19} />}>Agenda</Item>}
           {TELAS.pacientes(usuario) && <Item para="/pacientes" icone={<Users size={19} />}>Pacientes</Item>}
           {TELAS.lembretes(usuario) && <Item para="/lembretes" icone={<Bell size={19} />}>Lembretes</Item>}
+          {TELAS.filaEspera(usuario) && <Item para="/fila-espera" icone={<ListPlus size={19} />}>Fila de espera</Item>}
           {TELAS.minhaAgenda(usuario) && <Item para="/minha-agenda" icone={<CalendarDays size={19} />}>Minha agenda</Item>}
           {(TELAS.equipe(usuario) || TELAS.operacao(usuario)) && <>
             <p className="navegacao__grupo">{usuario.perfil === 'administrador' ? 'Administração' : 'Gestão'}</p>

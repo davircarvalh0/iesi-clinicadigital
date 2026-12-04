@@ -16,9 +16,9 @@ test('as ações do front são as mesmas da matriz de acesso dos serviços', () 
 });
 
 test('cada perfil vê as telas que a matriz permite', () => {
-  assert.deepEqual(telasDe('administrador'), ['agenda', 'equipe', 'integracao', 'lembretes', 'operacao', 'pacientes']);
-  assert.deepEqual(telasDe('gerente'), ['agenda', 'equipe', 'integracao', 'lembretes', 'pacientes']);
-  assert.deepEqual(telasDe('recepcionista'), ['agenda', 'integracao', 'lembretes', 'pacientes']);
+  assert.deepEqual(telasDe('administrador'), ['agenda', 'equipe', 'filaEspera', 'integracao', 'lembretes', 'operacao', 'pacientes']);
+  assert.deepEqual(telasDe('gerente'), ['agenda', 'equipe', 'filaEspera', 'integracao', 'lembretes', 'pacientes']);
+  assert.deepEqual(telasDe('recepcionista'), ['agenda', 'filaEspera', 'integracao', 'lembretes', 'pacientes']);
   assert.deepEqual(telasDe('profissional'), ['minhaAgenda']);
   assert.deepEqual(telasDe('paciente'), [], 'o paciente usa só o portal');
 });
@@ -37,6 +37,7 @@ test('permissões individuais: as telas seguem as permissões efetivas que a ses
   const atendente: UsuarioSessao = { ...usuario('recepcionista'), permissoes: permissoesDoPerfil('recepcionista', { 'consulta.remarcar': 'negado' }) };
   assert.equal(pode(atendente, 'consulta.remarcar'), false, 'o botão Remarcar some');
   assert.equal(pode(atendente, 'consulta.ver'), true);
+  assert.equal(TELAS.filaEspera({ ...atendente, permissoes: permissoesDoPerfil('recepcionista', { 'filaEspera.gerenciar': 'negado' }) }), false);
   const medico: UsuarioSessao = { ...usuario('profissional'), permissoes: permissoesDoPerfil('profissional', { 'consulta.remarcar': 'proprios' }) };
   assert.equal(pode(medico, 'consulta.remarcar'), true);
   assert.deepEqual(telasDe('profissional'), ['minhaAgenda']);
