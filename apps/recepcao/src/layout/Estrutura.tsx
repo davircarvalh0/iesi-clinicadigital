@@ -1,4 +1,4 @@
-import { Activity, Bell, CalendarDays, LogOut, Menu, Radio, ServerCog, User, UserCog, Users } from 'lucide-react';
+import { Activity, Bell, CalendarDays, LogOut, Menu, Radio, ServerCog, User, UserCog, Users, ListPlus } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router';
 import { RECEPCAO } from '../app/perfis';
@@ -45,6 +45,7 @@ export function Estrutura() {
             <Item para="/agenda" icone={<CalendarDays size={19} />}>Agenda</Item>
             <Item para="/pacientes" icone={<Users size={19} />}>Pacientes</Item>
             <Item para="/lembretes" icone={<Bell size={19} />}>Lembretes</Item>
+            <Item para="/fila-espera" icone={<ListPlus size={19} />}>Fila de espera</Item>
           </>}
           {usuario.perfil === 'profissional' && <Item para="/minha-agenda" icone={<CalendarDays size={19} />}>Minha agenda</Item>}
           {usuario.perfil === 'administrador' && <>

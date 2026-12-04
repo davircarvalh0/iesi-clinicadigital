@@ -1,11 +1,12 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { CheckCircle2, Search } from 'lucide-react';
+import { CheckCircle2, ListPlus, Search } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { motivo, tipoDaFalha } from '../../api/cliente';
 import { agendamento, cadastro } from '../../api/servicos';
-import type { Consulta, PacienteDetalhado } from '../../api/tipos';
-import { hoje, momentoRecife } from '../../dominio/datas';
+import type { Consulta, PacienteDetalhado, PedidoEspera } from '../../api/tipos';
+import { dataCurta, hoje, momentoRecife } from '../../dominio/datas';
 import { cpfCompleto, mascararCpfDigitado, mascararTelefoneDigitado, soDigitos, telefone } from '../../dominio/documentos';
+import { pedidoCompativel as pedidoAceita } from '../../dominio/agenda';
 import { Aviso, Campo, Sobreposicao } from '../../ui/componentes';
 
 type PacienteEncontrado = Pick<PacienteDetalhado, 'id' | 'cpf' | 'nome' | 'telefone'>;
@@ -16,24 +17,47 @@ type Busca =
 
 interface Props {
   diaSugerido: string;
+  /** Vindo de um horário livre da grade: já escolhe o profissional e a hora. */
+  sugestao?: { profissionalId: string; horario: string };
   aoFechar: () => void;
   aoAgendar: (consulta: Consulta) => Promise<unknown>;
   aoFalhar: () => Promise<unknown>;
 }
 
-export function GavetaNovaConsulta({ diaSugerido, aoFechar, aoAgendar, aoFalhar }: Props) {
+export function GavetaNovaConsulta({ diaSugerido, sugestao, aoFechar, aoAgendar, aoFalhar }: Props) {
   const [cpf, setCpf] = useState('');
   const [busca, setBusca] = useState<Busca>({ estado: 'inicial' });
   const [nome, setNome] = useState('');
   const [fone, setFone] = useState('');
-  const [profissional, setProfissional] = useState('');
+  const [profissional, setProfissional] = useState(sugestao?.profissionalId ?? '');
   const [dia, setDia] = useState(diaSugerido);
-  const [horario, setHorario] = useState('09:00');
+  const [horario, setHorario] = useState(sugestao?.horario ?? '09:00');
   const [erro, setErro] = useState<string | null>(null);
+  /** US-31: pedido da fila de espera escolhido; sai da fila junto com o agendamento. */
+  const [daFila, setDaFila] = useState<PedidoEspera | null>(null);
   const pedido = useRef<AbortController | null>(null);
 
   const profissionais = useQuery({ queryKey: ['profissionais'], queryFn: ({ signal }) => agendamento.profissionais(signal), staleTime: 60_000 });
   const escolhido = profissionais.data?.find((p) => p.id === profissional);
+  const fila = useQuery({
+    queryKey: ['fila-compativel', profissional, dia],
+    queryFn: ({ signal }) => agendamento.filaCompativel(profissional, dia, signal),
+    enabled: !!profissional && /^\d{4}-\d{2}-\d{2}$/.test(dia),
+    staleTime: 10_000,
+  });
+  const filaVisivel = (fila.data ?? []).filter((x) => x.id !== daFila?.id);
+
+  const usarDaFila = (x: PedidoEspera) => {
+    pedido.current?.abort();
+    setErro(null);
+    setDaFila(x);
+    setCpf(mascararCpfDigitado(x.pacienteCpf));
+    setNome(x.pacienteNome);
+    setFone(telefone(x.pacienteTelefone));
+    setBusca(x.idPaciente
+      ? { estado: 'encontrado', paciente: { id: x.idPaciente, cpf: x.pacienteCpf, nome: x.pacienteNome, telefone: x.pacienteTelefone } }
+      : { estado: 'novo' });
+  };
 
   useEffect(() => () => pedido.current?.abort(), []);
 
@@ -63,6 +87,7 @@ export function GavetaNovaConsulta({ diaSugerido, aoFechar, aoAgendar, aoFalhar 
     if (soDigitos(mascarado) === soDigitos(cpf)) { setCpf(mascarado); return; }
     setCpf(mascarado);
     setErro(null);
+    setDaFila(null);
     setNome('');
     setFone('');
     pedido.current?.abort();
@@ -83,6 +108,7 @@ export function GavetaNovaConsulta({ diaSugerido, aoFechar, aoAgendar, aoFalhar 
       profissional: escolhido!.nome,
       especialidade: escolhido!.especialidade,
       inicio: momentoRecife(dia, horario),
+      idPedidoEspera: daFila && escolhido && pedidoAceita(daFila, escolhido, dia) ? daFila.id : undefined,
     }),
     onSuccess: async (consulta) => { await aoAgendar(consulta); aoFechar(); },
     onError: (falha) => {
@@ -108,6 +134,32 @@ export function GavetaNovaConsulta({ diaSugerido, aoFechar, aoAgendar, aoFalhar 
       </button>
     </>}>
       <form id="nova-consulta" className="formulario" onSubmit={enviar}>
+        {daFila && (
+          <Aviso tom="info" acao={<button type="button" className="botao botao--quieto" onClick={() => mudarCpf('')}>Não usar</button>}>
+            Agendando para <strong>{daFila.pacienteNome}</strong>, da fila de espera.
+            {escolhido && !pedidoAceita(daFila, escolhido, dia) ? ' Este profissional ou dia não atende ao pedido: o paciente continuará na fila.' : ' Ao agendar, o pedido sai da fila.'}
+          </Aviso>
+        )}
+        {filaVisivel.length > 0 && (
+          <fieldset className="formulario__grupo fila-sugestoes">
+            <legend><ListPlus size={16} aria-hidden="true" /> Fila de espera</legend>
+            <p className="nota">{filaVisivel.length === 1 ? '1 paciente aceita' : `${filaVisivel.length} pacientes aceitam`} este profissional neste dia, do pedido mais antigo para o mais novo.</p>
+            <ul className="fila-sugestoes__lista">
+              {filaVisivel.map((x) => (
+                <li key={x.id} className="fila-sugestoes__item">
+                  <div>
+                    <p className="fila-sugestoes__nome">{x.pacienteNome}</p>
+                    <p className="nota">
+                      {x.especialidade}, de {dataCurta(`${x.desde}T12:00:00-03:00`)} a {dataCurta(`${x.ate}T12:00:00-03:00`)}
+                      {x.observacao && <> · {x.observacao}</>}
+                    </p>
+                  </div>
+                  <button type="button" className="botao botao--secundario" onClick={() => usarDaFila(x)}>Usar</button>
+                </li>
+              ))}
+            </ul>
+          </fieldset>
+        )}
         <fieldset className="formulario__grupo">
           <legend>Paciente</legend>
           <div className="busca-cpf">

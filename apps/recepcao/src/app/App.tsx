@@ -8,6 +8,7 @@ import { TelaEquipe } from '../telas/administracao/TelaEquipe';
 import { TelaOperacao } from '../telas/administracao/TelaOperacao';
 import { TelaAgenda } from '../telas/agenda/TelaAgenda';
 import { TelaEntrar } from '../telas/entrar/TelaEntrar';
+import { TelaFilaEspera } from '../telas/fila/TelaFilaEspera';
 import { TelaLembretes } from '../telas/lembretes/TelaLembretes';
 import { TelaPaciente } from '../telas/pacientes/TelaPaciente';
 import { TelaPacientes } from '../telas/pacientes/TelaPacientes';
@@ -48,6 +49,7 @@ export function App() {
               <Route path="/pacientes" element={<Protegida perfis={RECEPCAO}><TelaPacientes /></Protegida>} />
               <Route path="/pacientes/:id" element={<Protegida perfis={RECEPCAO}><TelaPaciente /></Protegida>} />
               <Route path="/lembretes" element={<Protegida perfis={RECEPCAO}><TelaLembretes /></Protegida>} />
+              <Route path="/fila-espera" element={<Protegida perfis={RECEPCAO}><TelaFilaEspera /></Protegida>} />
               <Route path="/minha-agenda" element={<Protegida perfis={['profissional']}><TelaMinhaAgenda /></Protegida>} />
               <Route path="/administracao/equipe" element={<Protegida perfis={['administrador']}><TelaEquipe /></Protegida>} />
               <Route path="/administracao/operacao" element={<Protegida perfis={['administrador']}><TelaOperacao /></Protegida>} />

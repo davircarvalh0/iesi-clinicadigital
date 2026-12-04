@@ -64,3 +64,39 @@ export function intervalosSobrepostos(intervalos: Intervalo[]): boolean {
   const ordenados = [...intervalos].sort((a, b) => a.diaSemana - b.diaSemana || a.inicioMinutos - b.inicioMinutos);
   return ordenados.some((i, n) => n > 0 && ordenados[n - 1].diaSemana === i.diaSemana && ordenados[n - 1].fimMinutos > i.inicioMinutos);
 }
+
+export type EstadoHorario = 'livre' | 'ocupado' | 'bloqueado';
+export type MotivoBloqueio = 'passado' | 'inativo';
+export interface OcupacaoIdentificada extends Ocupacao { id: string }
+export interface HorarioDaGrade {
+  inicio: Date;
+  fim: Date;
+  estado: EstadoHorario;
+  /** Só em `ocupado`: as consultas que tocam o horário. */
+  consultas?: string[];
+  motivo?: MotivoBloqueio;
+}
+
+/**
+ * Agenda da clínica: todos os horários da grade de um dia (não só os livres), com o estado de cada um.
+ * - ocupado: alguma consulta que ocupa o horário se sobrepõe a ele (vale também para o passado);
+ * - bloqueado: dentro da disponibilidade, mas não aceita consulta (já começou ou profissional inativo);
+ * - livre: aceita consulta agora.
+ * Fora dos intervalos de disponibilidade não há horário na grade ("sem atendimento").
+ */
+export function gradeDoDia(data: string, duracaoMinutos: number, intervalos: Intervalo[], ocupadas: OcupacaoIdentificada[], { agora = new Date(), ativo = true } = {}): HorarioDaGrade[] {
+  const diaSemana = noFusoDaClinica(instanteNaClinica(data, 12 * 60)).diaSemana;
+  const grade: HorarioDaGrade[] = [];
+  for (const i of intervalos.filter((x) => x.diaSemana === diaSemana).sort((a, b) => a.inicioMinutos - b.inicioMinutos)) {
+    for (let m = i.inicioMinutos; m + duracaoMinutos <= i.fimMinutos; m += duracaoMinutos) {
+      const candidato = { inicio: instanteNaClinica(data, m), duracaoMinutos };
+      const fim = new Date(candidato.inicio.getTime() + duracaoMinutos * 60_000);
+      const consultas = ocupadas.filter((o) => sobrepoe(o, candidato)).map((o) => o.id);
+      if (consultas.length) grade.push({ inicio: candidato.inicio, fim, estado: 'ocupado', consultas });
+      else if (!ativo) grade.push({ inicio: candidato.inicio, fim, estado: 'bloqueado', motivo: 'inativo' });
+      else if (candidato.inicio <= agora) grade.push({ inicio: candidato.inicio, fim, estado: 'bloqueado', motivo: 'passado' });
+      else grade.push({ inicio: candidato.inicio, fim, estado: 'livre' });
+    }
+  }
+  return grade;
+}

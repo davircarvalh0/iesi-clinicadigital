@@ -16,7 +16,7 @@ import { intervalo } from '../src/telas/lembretes/TelaLembretes';
 const FUTURO = '2099-01-10T10:00:00-03:00';
 const consulta = (dados: Partial<Consulta> = {}): Consulta => ({
   id: 'c1', idPaciente: 'p1', vinculoPacientePendente: false, pacienteNome: 'Maria Exemplo', pacienteCpf: '00011122233',
-  pacienteTelefone: '81900000000', profissional: 'Dra. Ana', especialidade: 'Cardiologia', inicio: FUTURO, status: 'agendada', ...dados,
+  pacienteTelefone: '81900000000', profissional: 'Dra. Ana', profissionalId: 'pr1', especialidade: 'Cardiologia', inicio: FUTURO, duracaoMinutos: 30, status: 'agendada', ...dados,
 });
 const lembrete = (dados: Partial<Lembrete> = {}): Lembrete => ({
   id: 'l1', idConsulta: 'c1', status: 'programado', inicioConsulta: FUTURO, enviarEm: '2099-01-09T10:00:00-03:00',
