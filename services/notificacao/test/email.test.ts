@@ -24,6 +24,10 @@ test('Resend recebe a mensagem personalizada, Idempotency-Key e devolve o identi
     assert.match(corpo.text, /Profissional Teste/);
     assert.match(corpo.text, /Cardiologia/);
     assert.match(corpo.text, /10:30/);
+    assert.match(corpo.html, /<h1[^>]*>Lembrete de consulta<\/h1>/);
+    assert.match(corpo.html, /Paciente Teste/);
+    assert.match(corpo.html, /Profissional Teste/);
+    assert.match(corpo.html, /Cardiologia/);
     return Response.json({ id: 'email-teste' });
   });
   assert.deepEqual(await canal.enviar(mensagem), { status: 'aceito_provedor', modoEnvio: 'real', canalEnvio: 'email', idExterno: 'email-teste' });
@@ -36,6 +40,16 @@ test('modelo da mensagem usa horário local da clínica (America/Recife) e inclu
   assert.match(msg.text, /10 de março de 2031/);
   assert.match(msg.text, /22:15/);
   assert.match(msg.text, /Cardiologia/);
+  assert.match(msg.html, /10 de março de 2031/);
+  assert.match(msg.html, /22:15/);
+});
+
+test('modelo HTML escapa os dados da consulta e aceita especialidade vazia', () => {
+  const msg = montarMensagem({ ...mensagem, pacienteNome: 'Ana & Rui <teste>', profissional: 'Dra. <Lima>', especialidade: '  ' });
+  assert.match(msg.html, /Ana &amp; Rui &lt;teste&gt;/);
+  assert.match(msg.html, /Dra\. &lt;Lima&gt;/);
+  assert.doesNotMatch(msg.html, /<teste>|<Lima>|Cardiologia/);
+  assert.match(montarMensagem({ ...mensagem, especialidade: 'Clínica & Saúde' }).html, /Clínica &amp; Saúde/);
 });
 
 test('validação de remetente e descrição do modo de envio por e-mail em homologação', () => {
