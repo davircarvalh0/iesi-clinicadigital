@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Navigate } from 'react-router';
-import { inicioDoPerfil } from '../../app/perfis';
+import { inicioDe } from '../../app/permissoes';
 import { useSessao } from '../../app/sessao';
 import { motivo, statusDe } from '../../api/cliente';
 import { acesso } from '../../api/servicos';
@@ -17,7 +17,7 @@ export function TelaEntrar() {
   const [entrando, setEntrando] = useState(false);
   const [mensagemConta, setMensagemConta] = useState<string | null>(null);
 
-  if (usuario) return <Navigate to={inicioDoPerfil(usuario.perfil)} replace />;
+  if (usuario) return <Navigate to={inicioDe(usuario)} replace />;
 
   const enviar = async (e: FormEvent) => {
     e.preventDefault();

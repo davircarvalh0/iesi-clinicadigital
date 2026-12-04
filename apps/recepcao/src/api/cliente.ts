@@ -10,10 +10,12 @@ export const PRAZO_PADRAO_MS = 8000;
 
 let tokenAtual: string | null = null;
 let aoExpirar: (() => void) | null = null;
+let aoRecusar: (() => void) | null = null;
 
-export function configurarSessao(token: string | null, expirou?: () => void) {
+export function configurarSessao(token: string | null, expirou?: () => void, recusou?: () => void) {
   tokenAtual = token;
   if (expirou) aoExpirar = expirou;
+  if (recusou) aoRecusar = recusou;
 }
 
 interface Opcoes {
@@ -39,6 +41,8 @@ export async function chamar<T>(caminho: string, { metodo = 'GET', corpo, sinal,
   const dados = resposta.status === 204 ? null : await resposta.json().catch(() => null);
   if (!resposta.ok) {
     if (resposta.status === 401 && tokenAtual) aoExpirar?.();
+    // 403 com sessão válida: talvez uma permissão tenha sido revogada agora; a sessão relê as permissões.
+    if (resposta.status === 403 && tokenAtual) aoRecusar?.();
     const mensagem = typeof dados?.erro === 'string' ? dados.erro : mensagemPadrao(resposta.status);
     throw new ErroApi(resposta.status, mensagem);
   }

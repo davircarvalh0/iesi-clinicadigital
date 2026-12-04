@@ -1,6 +1,8 @@
 import { useMutation } from '@tanstack/react-query';
 import { Pencil } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
+import { pode } from '../../app/permissoes';
+import { useUsuario } from '../../app/sessao';
 import { motivo, statusDe, tipoDaFalha } from '../../api/cliente';
 import { cadastro } from '../../api/servicos';
 import type { Canal, PacienteDetalhado } from '../../api/tipos';
@@ -11,13 +13,14 @@ import { NOME_CANAL } from './canais';
 
 export function SecaoContato({ paciente: p, aoSalvar }: { paciente: PacienteDetalhado; aoSalvar: () => Promise<unknown> }) {
   const [editando, setEditando] = useState(false);
+  const podeEditar = pode(useUsuario(), 'paciente.editarContato');
   const [aviso, setAviso] = useState<{ tom: 'ok' | 'perigo' | 'alerta'; texto: string } | null>(null);
 
   return (
     <section className="bloco" aria-labelledby="titulo-contato">
       <header className="bloco__topo">
         <h2 id="titulo-contato" className="bloco__titulo">Contato e dados</h2>
-        {!editando && <button type="button" className="botao botao--quieto" onClick={() => { setAviso(null); setEditando(true); }}><Pencil size={15} aria-hidden="true" /> Editar</button>}
+        {!editando && podeEditar && <button type="button" className="botao botao--quieto" onClick={() => { setAviso(null); setEditando(true); }}><Pencil size={15} aria-hidden="true" /> Editar</button>}
       </header>
       {aviso && <Aviso tom={aviso.tom}>{aviso.texto}</Aviso>}
       {editando

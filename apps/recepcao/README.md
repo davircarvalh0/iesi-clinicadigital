@@ -11,15 +11,19 @@ npm test -w @clinica/recepcao              # regras de domínio (teste/)
 
 ## Telas por perfil
 
+Cada tela, menu e botão segue a [matriz de acesso](../../docs/matriz-acesso.md): o login devolve as permissões da
+conta (o modelo do perfil com os ajustes individuais), e o front pergunta `pode(usuario, ação)` (`src/app/permissoes.ts`).
+A sessão relê as permissões ao voltar o foco, a cada minuto e depois de um `403`: um ajuste vale sem novo login.
+
 | Rota | Perfil | O que faz | Histórias |
 | --- | --- | --- | --- |
 | `/entrar` | todos | Login; a sessão dura o tempo do token (30 min) | acesso |
-| `/agenda` | recepção, administração | Semana e dia escolhido; nova consulta com busca por CPF; remarcar; cancelar com confirmação; situação do lembrete e sincronização pendente | BL-07, US-08, US-12, US-18 |
-| `/pacientes` | recepção, administração | Busca por nome ou CPF, paginada; cada pessoa aparece uma vez | US-07 |
-| `/pacientes/:id` | recepção, administração | Dados e contato (com controle de revisão), autorizações por canal e histórico, consultas do paciente | US-02, US-14 |
-| `/lembretes` | recepção, administração | Modo de envio explícito, filtros por período e situação, trilha de cada lembrete e decisão sobre envio sem confirmação | US-09, US-12, US-13, US-15 |
+| `/agenda` | recepção, gerência, administração | Semana e dia escolhido; nova consulta com busca por CPF; remarcar; cancelar com confirmação; situação do lembrete e sincronização pendente | BL-07, US-08, US-12, US-18 |
+| `/pacientes` | recepção, gerência, administração | Busca por nome ou CPF, paginada; cada pessoa aparece uma vez | US-07 |
+| `/pacientes/:id` | recepção, gerência, administração | Dados e contato (com controle de revisão), autorizações por canal e histórico, consultas do paciente | US-02, US-14 |
+| `/lembretes` | recepção, gerência, administração | Modo de envio explícito, filtros por período e situação, trilha de cada lembrete e decisão sobre envio sem confirmação | US-09, US-12, US-13, US-15 |
 | `/minha-agenda` | profissional | Consultas do próprio profissional, só leitura | acesso |
-| `/administracao/equipe` | administração | Profissionais e acessos ao sistema | acesso |
+| `/administracao/equipe` | gerência, administração | Profissionais e horários; permissões individuais da equipe, com a origem de cada uma e o histórico. A administração também cria contas, escolhe o que o gerente pode delegar e vê as mudanças de acesso | acesso, matriz |
 | `/administracao/operacao` | administração | Saúde dos serviços, fila de erros e reprocessamento | US-06 |
 
 O botão **Integração ao vivo** (barra do topo) abre o painel com os eventos publicados pelo Agendamento e o que a

@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router';
-import type { Perfil } from '../api/tipos';
+import type { UsuarioSessao } from '../api/tipos';
 import { Estrutura } from '../layout/Estrutura';
 import { EstruturaPaciente } from '../layout/EstruturaPaciente';
 import { TelaEquipe } from '../telas/administracao/TelaEquipe';
@@ -14,7 +14,7 @@ import { TelaPaciente } from '../telas/pacientes/TelaPaciente';
 import { TelaPacientes } from '../telas/pacientes/TelaPacientes';
 import { TelaPortal } from '../telas/portal/TelaPortal';
 import { TelaMinhaAgenda } from '../telas/profissional/TelaMinhaAgenda';
-import { inicioDoPerfil, RECEPCAO } from './perfis';
+import { inicioDe, TELAS } from './permissoes';
 import { ProvedorSessao, useSessao } from './sessao';
 
 const cliente = new QueryClient({
@@ -24,17 +24,34 @@ const cliente = new QueryClient({
   },
 });
 
-function Protegida({ perfis, children }: { perfis: Perfil[]; children: ReactNode }) {
+type Regra = (usuario: UsuarioSessao) => boolean;
+
+/** Cada tela exige o que a matriz de acesso permite (app/permissoes.ts); sem permissão, volta ao início. */
+function Protegida({ permite, children }: { permite: Regra; children: ReactNode }) {
   const { usuario } = useSessao();
   const local = useLocation();
   if (!usuario) return <Navigate to="/entrar" replace state={{ de: local.pathname }} />;
-  if (!perfis.includes(usuario.perfil)) return <Navigate to={inicioDoPerfil(usuario.perfil)} replace />;
+  if (!permite(usuario)) return <Navigate to={inicioDe(usuario)} replace />;
   return <>{children}</>;
 }
 
+const funcionario: Regra = (u) => u.perfil !== 'paciente';
+const paciente: Regra = (u) => u.perfil === 'paciente';
+
 function Inicio() {
   const { usuario } = useSessao();
-  return <Navigate to={usuario ? inicioDoPerfil(usuario.perfil) : '/entrar'} replace />;
+  return <Navigate to={usuario ? inicioDe(usuario) : '/entrar'} replace />;
+}
+
+/** Funcionário sem nenhuma tela permitida (não acontece com os modelos atuais). */
+function SemAcesso() {
+  const { sair } = useSessao();
+  return (
+    <div className="tela">
+      <p>Seu acesso não inclui nenhuma tela. Procure a administração da clínica.</p>
+      <button type="button" className="botao botao--secundario" onClick={() => sair()}>Sair</button>
+    </div>
+  );
 }
 
 export function App() {
@@ -44,17 +61,18 @@ export function App() {
         <BrowserRouter>
           <Routes>
             <Route path="/entrar" element={<TelaEntrar />} />
-            <Route element={<Protegida perfis={['recepcionista', 'administrador', 'profissional']}><Estrutura /></Protegida>}>
-              <Route path="/agenda" element={<Protegida perfis={RECEPCAO}><TelaAgenda /></Protegida>} />
-              <Route path="/pacientes" element={<Protegida perfis={RECEPCAO}><TelaPacientes /></Protegida>} />
-              <Route path="/pacientes/:id" element={<Protegida perfis={RECEPCAO}><TelaPaciente /></Protegida>} />
-              <Route path="/lembretes" element={<Protegida perfis={RECEPCAO}><TelaLembretes /></Protegida>} />
-              <Route path="/fila-espera" element={<Protegida perfis={RECEPCAO}><TelaFilaEspera /></Protegida>} />
-              <Route path="/minha-agenda" element={<Protegida perfis={['profissional']}><TelaMinhaAgenda /></Protegida>} />
-              <Route path="/administracao/equipe" element={<Protegida perfis={['administrador']}><TelaEquipe /></Protegida>} />
-              <Route path="/administracao/operacao" element={<Protegida perfis={['administrador']}><TelaOperacao /></Protegida>} />
+            <Route element={<Protegida permite={funcionario}><Estrutura /></Protegida>}>
+              <Route path="/agenda" element={<Protegida permite={TELAS.agenda}><TelaAgenda /></Protegida>} />
+              <Route path="/pacientes" element={<Protegida permite={TELAS.pacientes}><TelaPacientes /></Protegida>} />
+              <Route path="/pacientes/:id" element={<Protegida permite={TELAS.pacientes}><TelaPaciente /></Protegida>} />
+              <Route path="/lembretes" element={<Protegida permite={TELAS.lembretes}><TelaLembretes /></Protegida>} />
+              <Route path="/fila-espera" element={<Protegida permite={TELAS.filaEspera}><TelaFilaEspera /></Protegida>} />
+              <Route path="/minha-agenda" element={<Protegida permite={TELAS.minhaAgenda}><TelaMinhaAgenda /></Protegida>} />
+              <Route path="/administracao/equipe" element={<Protegida permite={TELAS.equipe}><TelaEquipe /></Protegida>} />
+              <Route path="/administracao/operacao" element={<Protegida permite={TELAS.operacao}><TelaOperacao /></Protegida>} />
+              <Route path="/sem-acesso" element={<SemAcesso />} />
             </Route>
-            <Route element={<Protegida perfis={['paciente']}><EstruturaPaciente /></Protegida>}>
+            <Route element={<Protegida permite={paciente}><EstruturaPaciente /></Protegida>}>
               <Route path="/portal" element={<TelaPortal />} />
             </Route>
             <Route path="*" element={<Inicio />} />

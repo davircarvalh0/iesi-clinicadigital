@@ -1,6 +1,8 @@
 import { Bell, BellOff, CalendarClock, Check, CircleHelp, Clock, DoorOpen, Link2Off, Undo2, X } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
+import { alcanceDe, pode } from '../../app/permissoes';
+import { useUsuario } from '../../app/sessao';
 import type { Consulta, Lembrete } from '../../api/tipos';
 import { fimDaConsulta, podeFazerCheckin, textoDuracao } from '../../dominio/agenda';
 import type { EstadoChegada } from './chegadas';
@@ -32,6 +34,9 @@ export function CartaoConsulta({ consulta: c, lembrete, frescorLembretes, cancel
   const jaComecou = new Date(c.inicio) <= new Date();
   const semLeitura = desconhecido(frescorLembretes);
   const pendencia = semLeitura ? null : pendenciaDe(c, lembrete);
+  const usuario = useUsuario();
+  const alcanceChegada = alcanceDe(usuario, 'consulta.registrarChegada');
+  const podeRegistrarChegada = alcanceChegada === 'equipe' || (alcanceChegada === 'proprios' && c.profissionalId === usuario.profissionalId);
   const travado = cancelamento?.fase === 'enviando' || cancelamento?.fase === 'incerto'
     || situacao?.fase === 'enviando' || situacao?.fase === 'incerto' || chegada?.fase === 'enviando';
 
@@ -76,25 +81,27 @@ export function CartaoConsulta({ consulta: c, lembrete, frescorLembretes, cancel
 
         {ativa && (
           <div className="consulta__acoes">
-            <button type="button" className="botao botao--quieto" onClick={aoRemarcar} disabled={travado}>
-              <CalendarClock size={16} aria-hidden="true" /> Remarcar
-            </button>
-            {podeFazerCheckin(c) && (
+            {pode(usuario, 'consulta.remarcar') && (
+              <button type="button" className="botao botao--quieto" onClick={aoRemarcar} disabled={travado}>
+                <CalendarClock size={16} aria-hidden="true" /> Remarcar
+              </button>
+            )}
+            {podeRegistrarChegada && podeFazerCheckin(c) && (
               <button type="button" className="botao botao--quieto" onClick={() => aoRegistrarChegada(true)} disabled={travado}>
                 <DoorOpen size={16} aria-hidden="true" /> {chegada?.fase === 'enviando' ? 'Registrando…' : 'Chegou'}
               </button>
             )}
-            {c.chegadaEm && (
+            {podeRegistrarChegada && c.chegadaEm && (
               <button type="button" className="botao botao--quieto" onClick={() => aoRegistrarChegada(false)} disabled={travado} title="Desfazer o check-in">
                 <Undo2 size={16} aria-hidden="true" /> Desfazer chegada
               </button>
             )}
-            {c.status === 'agendada' && !jaComecou && !c.chegadaEm && (
+            {c.status === 'agendada' && !jaComecou && !c.chegadaEm && pode(usuario, 'consulta.confirmar') && (
               <button type="button" className="botao botao--quieto" onClick={() => aoMudarSituacao('confirmada')} disabled={travado}>
                 <Check size={16} aria-hidden="true" /> Confirmar
               </button>
             )}
-            {jaComecou && (
+            {jaComecou && pode(usuario, 'consulta.registrarAtendimento') && (
               <>
                 <button type="button" className="botao botao--quieto" onClick={() => setConfirmando('concluida')} disabled={travado}>
                   <Check size={16} aria-hidden="true" /> Concluída
@@ -106,9 +113,11 @@ export function CartaoConsulta({ consulta: c, lembrete, frescorLembretes, cancel
                 )}
               </>
             )}
-            <button type="button" className="botao botao--quieto botao--texto-perigo" onClick={() => setConfirmando('cancelar')} disabled={travado}>
-              <X size={16} aria-hidden="true" /> {cancelamento?.fase === 'enviando' ? 'Cancelando…' : 'Cancelar'}
-            </button>
+            {pode(usuario, 'consulta.cancelar') && (
+              <button type="button" className="botao botao--quieto botao--texto-perigo" onClick={() => setConfirmando('cancelar')} disabled={travado}>
+                <X size={16} aria-hidden="true" /> {cancelamento?.fase === 'enviando' ? 'Cancelando…' : 'Cancelar'}
+              </button>
+            )}
           </div>
         )}
       </article>

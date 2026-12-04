@@ -2,19 +2,20 @@ import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import { Router, type Request, type Response } from 'express';
 import { z } from 'zod';
-import { DURACAO_ACESSO_MS, emitirAcesso, type IdentidadeAcesso } from '@clinica/eventos';
+import { DURACAO_ACESSO_MS, emitirAcesso, modeloDoPerfil, permissoesDoPerfil, type EstadoSessao, type IdentidadeAcesso } from '@clinica/eventos';
 import type { Prisma } from '../generated/prisma';
 import { prisma } from './db';
 import { enfileirar, ErroCadastro } from './servico';
-import { encerrarSessoes, exigirSessao } from './sessao';
+import { encerrarSessoes, exigirAcao, exigirSessao } from './sessao';
 import { entregarCodigo, recuperacaoConfigurada } from './recuperacao-email';
+import { auditar, autorDe, excecoesDaConta, restaurarTodas, rotasPermissoes } from './permissoes';
 
 const derivar = promisify(scrypt);
 const senha = z.string().min(12).max(128);
 const email = z.email().max(254).transform(v => v.toLowerCase());
 const nome = z.string().trim().min(3).max(80);
 /** Perfis de funcionário. O perfil paciente (US-27) só nasce ligado a um paciente e não é trocado. */
-const perfilEquipe = z.enum(['administrador', 'recepcionista', 'profissional']);
+const perfilEquipe = z.enum(['administrador', 'gerente', 'recepcionista', 'profissional']);
 const publico = { id: true, nome: true, email: true, perfil: true, profissionalId: true, pacienteId: true, ativo: true, criadoEm: true, atualizadoEm: true } as const;
 const vinculoCoerente = (u: { perfil: string; profissionalId?: string | null; pacienteId?: string | null }) =>
   (u.perfil === 'profissional') === !!u.profissionalId && (u.perfil === 'paciente') === !!u.pacienteId;
@@ -105,13 +106,15 @@ rotasUsuarios.post('/login', async (req, res) => {
     const atual = await tx.usuario.findUnique({ where: { id: usuario.id } });
     if (!atual || !atual.ativo || atual.senhaHash !== usuario.senhaHash || atual.email !== entrada.email) return null;
     const sessao = await tx.sessao.create({ data: { usuarioId: atual.id, expiraEm } });
-    return { atual, sessao };
+    const modelo = modeloDoPerfil(atual.perfil);
+    return { atual, sessao, excecoes: modelo ? await excecoesDaConta(tx, atual.id, modelo) : {} };
   });
   if (!resultado) { res.status(401).json({ erro: 'Credenciais alteradas. Entre novamente.' }); return; }
-  const { atual, sessao } = resultado;
+  const { atual, sessao, excecoes } = resultado;
   const { id, nome, perfil, profissionalId, pacienteId } = atual;
   const identidade = { id, nome, perfil, profissionalId, ...(perfil === 'paciente' ? { pacienteId } : {}) };
-  res.json({ usuario: identidade, token: emitirAcesso(identidade, sessao.id), expiraEm });
+  // As telas mostram só o que a matriz permite (modelo + permissões individuais); o paciente (portal) não tem.
+  res.json({ usuario: { ...identidade, permissoes: permissoesDoPerfil(perfil, excecoes) }, token: emitirAcesso(identidade, sessao.id), expiraEm });
 });
 
 const tentativasRecuperacao = limitador();
@@ -170,14 +173,22 @@ rotasUsuarios.post('/redefinir-senha', async (req, res) => {
 });
 
 // ---------- qualquer perfil, com sessão ----------
-rotasUsuarios.get('/sessao', exigirSessao(), (_req, res) => { res.sendStatus(204); });
+// Validação da sessão, usada pelos outros serviços para qualquer perfil (fora da matriz). Devolve as permissões
+// individuais atuais da conta: assim uma revogação vale no pedido seguinte, também para quem já está logado.
+const responderSessao = (res: Response) => {
+  const estado: EstadoSessao = { excecoes: eu(res).excecoes ?? {} };
+  res.json(estado);
+};
+rotasUsuarios.get('/sessao', exigirSessao(), (_req, res) => { responderSessao(res); });
 
-rotasUsuarios.post('/logout', exigirSessao(), async (_req, res) => {
+/** A própria conta: todo funcionário pela matriz, e também o paciente do portal. */
+const propriaConta = exigirAcao('conta.gerenciarPropria', { paciente: true, registro: (_req, usuario) => ({ contaId: usuario.id }) });
+rotasUsuarios.post('/logout', propriaConta, async (_req, res) => {
   await prisma.sessao.updateMany({ where: { id: eu(res).sessaoId, encerradaEm: null }, data: { encerradaEm: new Date() } });
   res.sendStatus(204);
 });
 
-rotasUsuarios.patch('/minha-conta/senha', exigirSessao(), async (req, res) => {
+rotasUsuarios.patch('/minha-conta/senha', propriaConta, async (req, res) => {
   const entrada = z.object({ senhaAtual: z.string().min(1).max(128), novaSenha: senha }).strict().parse(req.body);
   if (entrada.senhaAtual === entrada.novaSenha) throw new ErroCadastro(400, 'A nova senha deve ser diferente da atual.');
   const usuario = await prisma.usuario.findUniqueOrThrow({ where: { id: eu(res).id } });
@@ -197,7 +208,7 @@ rotasUsuarios.patch('/minha-conta/senha', exigirSessao(), async (req, res) => {
  * US-27: nome e e-mail da própria conta. No perfil paciente, nome e telefone também atualizam o
  * cadastro mestre (nova revisão + `paciente.atualizado`), como a edição feita pela recepção.
  */
-rotasUsuarios.patch('/minha-conta', exigirSessao(), async (req, res) => {
+rotasUsuarios.patch('/minha-conta', propriaConta, async (req, res) => {
   const dados = minhaConta.parse(req.body);
   const conta = await prisma.usuario.findUniqueOrThrow({ where: { id: eu(res).id } });
   if (dados.telefone !== undefined && conta.perfil !== 'paciente') throw new ErroCadastro(400, 'Telefone só se altera na conta de paciente.');
@@ -217,10 +228,19 @@ rotasUsuarios.patch('/minha-conta', exigirSessao(), async (req, res) => {
   }
 });
 
-// ---------- equipe da recepção: a recepcionista só abre contas de paciente ----------
-rotasUsuarios.post('/', exigirSessao(['administrador', 'recepcionista']), async (req, res) => {
+/** As permissões atuais de quem está logado: as telas atualizam o que mostram sem novo login. */
+rotasUsuarios.get('/minha-conta/permissoes', propriaConta, (_req, res) => {
+  const usuario = eu(res);
+  res.json({ permissoes: permissoesDoPerfil(usuario.perfil, usuario.excecoes) });
+});
+
+// ---------- permissões individuais, delegação e trilha (permissoes.ts) ----------
+rotasUsuarios.use(rotasPermissoes);
+
+// ---------- abrir conta: de paciente (portal) ou de funcionário, ações diferentes na matriz ----------
+const acaoDaNovaConta = (req: Request) => (req.body?.perfil === 'paciente' ? 'paciente.abrirContaPortal' as const : 'funcionario.gerenciar' as const);
+rotasUsuarios.post('/', exigirAcao(acaoDaNovaConta), async (req, res) => {
   const dados = cadastro.parse(req.body);
-  if (eu(res).perfil !== 'administrador' && dados.perfil !== 'paciente') { res.status(403).json({ erro: 'Acesso restrito.' }); return; }
   const senhaHash = await hash(dados.senha);
   try {
     res.status(201).json(await prisma.$transaction(async (tx) => {
@@ -234,6 +254,7 @@ rotasUsuarios.post('/', exigirSessao(['administrador', 'recepcionista']), async 
       }, select: publico });
       // Garante que o Agendamento tenha a cópia de contato antes da primeira solicitação pelo portal.
       if (paciente) await enfileirar(tx, paciente, `paciente-${paciente.id}`);
+      await auditar(tx, autorDe(res), { tipo: 'conta_criada', alvo: criado, depois: criado.perfil });
       return criado;
     }));
   } catch (erro) {
@@ -242,10 +263,13 @@ rotasUsuarios.post('/', exigirSessao(['administrador', 'recepcionista']), async 
   }
 });
 
-// ---------- só administrador ----------
-rotasUsuarios.use(exigirSessao(['administrador']));
+// ---------- contas de funcionários (funcionario.gerenciar) ----------
+/** Quem ajusta permissões (o gerente) também lista as contas, para escolher a quem ajustar. */
+const listar = exigirAcao(['funcionario.gerenciar', 'funcionario.ajustarPermissoes']);
+/** A conta do `:id` é o registro alvo, para o alcance "próprios". */
+const gerenciarConta = exigirAcao('funcionario.gerenciar', { registro: (req) => ({ contaId: String(req.params.id) }) });
 
-rotasUsuarios.get('/', async (_req, res) => { res.json(await prisma.usuario.findMany({ select: publico, orderBy: { nome: 'asc' } })); });
+rotasUsuarios.get('/', listar, async (_req, res) => { res.json(await prisma.usuario.findMany({ select: publico, orderBy: { nome: 'asc' } })); });
 
 const idUsuario = z.uuid();
 async function buscar(tx: Prisma.TransactionClient, id: string) {
@@ -254,13 +278,13 @@ async function buscar(tx: Prisma.TransactionClient, id: string) {
   return usuario;
 }
 
-rotasUsuarios.get('/:id', async (req, res) => { res.json(await buscar(prisma, req.params.id)); });
+rotasUsuarios.get('/:id', gerenciarConta, async (req, res) => { res.json(await buscar(prisma, String(req.params.id))); });
 
-rotasUsuarios.patch('/:id', async (req, res) => {
+rotasUsuarios.patch('/:id', gerenciarConta, async (req, res) => {
   const mudancas = edicao.parse(req.body);
   try {
     res.json(await prisma.$transaction(async (tx) => {
-      const atual = await buscar(tx, req.params.id);
+      const atual = await buscar(tx, String(req.params.id));
       if (atual.perfil === 'paciente' && (mudancas.perfil || mudancas.profissionalId !== undefined)) throw new ErroCadastro(400, 'A conta de paciente não muda de perfil.');
       const final = { ...atual, ...mudancas };
       // Ao sair do perfil profissional, o vínculo é desfeito junto.
@@ -275,6 +299,15 @@ rotasUsuarios.patch('/:id', async (req, res) => {
       // O token carrega nome, perfil e vínculo: quem mudou de acesso precisa entrar de novo.
       if (mudancas.email !== undefined) await tx.redefinicaoSenha.updateMany({ where: { usuarioId: atual.id, usadaEm: null }, data: { usadaEm: new Date() } });
       if (final.perfil !== atual.perfil || final.profissionalId !== atual.profissionalId) await encerrarSessoes(tx, atual.id);
+      const autor = autorDe(res);
+      if (final.perfil !== atual.perfil) {
+        await auditar(tx, autor, { tipo: 'perfil_alterado', alvo: atualizado, antes: atual.perfil, depois: final.perfil });
+        // As permissões individuais eram relativas ao modelo antigo: voltam ao padrão do novo.
+        await restaurarTodas(tx, autor, atualizado);
+      }
+      if (final.profissionalId !== atual.profissionalId) {
+        await auditar(tx, autor, { tipo: 'vinculo_alterado', alvo: atualizado, antes: atual.profissionalId, depois: final.profissionalId });
+      }
       return atualizado;
     }));
   } catch (erro) {
@@ -283,14 +316,15 @@ rotasUsuarios.patch('/:id', async (req, res) => {
   }
 });
 
-rotasUsuarios.patch('/:id/status', async (req, res) => {
+rotasUsuarios.patch('/:id/status', gerenciarConta, async (req, res) => {
   const { ativo } = z.object({ ativo: z.boolean() }).strict().parse(req.body);
   res.json(await prisma.$transaction(async (tx) => {
-    const atual = await buscar(tx, req.params.id);
+    const atual = await buscar(tx, String(req.params.id));
     if (!ativo && atual.id === eu(res).id) throw new ErroCadastro(409, 'Você não pode desativar a própria conta.');
     if (!ativo && atual.ativo && atual.perfil === 'administrador') await garantirOutroAdministrador(tx, atual.id);
     const atualizado = await tx.usuario.update({ where: { id: atual.id }, data: { ativo }, select: publico });
     if (!ativo) await encerrarSessoes(tx, atual.id);
+    if (ativo !== atual.ativo) await auditar(tx, autorDe(res), { tipo: ativo ? 'conta_ativada' : 'conta_desativada', alvo: atualizado });
     return atualizado;
   }));
 });

@@ -1,9 +1,9 @@
-import { Router } from 'express';
+import { Router, type Request } from 'express';
 import { z } from 'zod';
 import type { Prisma } from '../../generated/prisma';
 import { deHHMM, intervalosSobrepostos, paraHHMM } from '../agenda/horario';
 import { prisma } from '../db';
-import { equipeOuOProprio, permitir, usuarioDe } from '../http/acesso';
+import { alcanceNaRota, exigir, usuarioDe } from '../http/acesso';
 import { ErroHttp } from '../http/erros';
 
 export const rotasProfissionais = Router();
@@ -24,31 +24,37 @@ const esquemaDisponibilidade = z.object({
 const idProfissional = z.uuid('Identificador do profissional inválido.');
 const conflitoNome = (erro: unknown) => (erro as { code?: string }).code === 'P2002';
 
+/** O cadastro do `:id` é o próprio registro do profissional, para o alcance "próprios". */
+const doParametro = (req: Request) => ({ profissionalId: String(req.params.id) });
+
 async function buscar(tx: Prisma.TransactionClient, id: string) {
   const profissional = await tx.profissional.findUnique({ where: { id: idProfissional.parse(id) } });
   if (!profissional) throw new ErroHttp(404, 'Profissional não encontrado.');
   return profissional;
 }
 
-rotasProfissionais.get('/', permitir('administrador', 'recepcionista', 'paciente'), async (_req, res) => {
+rotasProfissionais.get('/', exigir('profissional.ver', { lista: true, paciente: true }), async (_req, res) => {
+  const usuario = usuarioDe(res);
   // US-27: o paciente vê só os ativos, para escolher com quem marcar.
-  if (usuarioDe(res).perfil === 'paciente') {
+  if (usuario.perfil === 'paciente') {
     res.json(await prisma.profissional.findMany({ where: { ativo: true }, select: { id: true, nome: true, especialidade: true, duracaoConsultaMinutos: true }, orderBy: { nome: 'asc' } }));
     return;
   }
-  res.json(await prisma.profissional.findMany({ orderBy: { nome: 'asc' } }));
+  if (alcanceNaRota(res) === 'equipe') { res.json(await prisma.profissional.findMany({ orderBy: { nome: 'asc' } })); return; }
+  // Alcance "próprios": só o cadastro do profissional vinculado; conta sem vínculo não vê nenhum.
+  res.json(usuario.profissionalId ? await prisma.profissional.findMany({ where: { id: usuario.profissionalId } }) : []);
 });
 
-rotasProfissionais.post('/', permitir('administrador'), async (req, res) => {
+rotasProfissionais.post('/', exigir('profissional.gerenciar'), async (req, res) => {
   const dados = z.object({ nome, especialidade, duracaoConsultaMinutos: duracao.optional() }).parse(req.body);
   try { res.status(201).json(await prisma.profissional.create({ data: dados })); }
   catch (erro) { if (conflitoNome(erro)) throw new ErroHttp(409, 'Profissional já cadastrado.'); throw erro; }
 });
 
-rotasProfissionais.get('/:id', equipeOuOProprio, async (req, res) => { res.json(await buscar(prisma, String(req.params.id))); });
+rotasProfissionais.get('/:id', exigir('profissional.ver', { registro: doParametro }), async (req, res) => { res.json(await buscar(prisma, String(req.params.id))); });
 
 // Nome e especialidade novos valem para as próximas consultas; as já marcadas guardam a cópia da época.
-rotasProfissionais.patch('/:id', permitir('administrador'), async (req, res) => {
+rotasProfissionais.patch('/:id', exigir('profissional.gerenciar', { registro: doParametro }), async (req, res) => {
   const dados = z.object({ nome, especialidade, duracaoConsultaMinutos: duracao }).partial().strict()
     .refine((d) => Object.keys(d).length > 0, 'Informe ao menos um campo.').parse(req.body);
   await buscar(prisma, String(req.params.id));
@@ -56,7 +62,7 @@ rotasProfissionais.patch('/:id', permitir('administrador'), async (req, res) => 
   catch (erro) { if (conflitoNome(erro)) throw new ErroHttp(409, 'Já existe um profissional com esse nome.'); throw erro; }
 });
 
-rotasProfissionais.patch('/:id/status', permitir('administrador'), async (req, res) => {
+rotasProfissionais.patch('/:id/status', exigir('profissional.gerenciar', { registro: doParametro }), async (req, res) => {
   const { ativo } = z.object({ ativo: z.boolean() }).strict().parse(req.body);
   await buscar(prisma, String(req.params.id));
   res.json(await prisma.profissional.update({ where: { id: String(req.params.id) }, data: { ativo } }));
@@ -72,14 +78,14 @@ function disponibilidadePublica(p: { id: string; duracaoConsultaMinutos: number 
   };
 }
 
-rotasProfissionais.get('/:id/disponibilidade', equipeOuOProprio, async (req, res) => {
+rotasProfissionais.get('/:id/disponibilidade', exigir('profissional.ver', { registro: doParametro }), async (req, res) => {
   const profissional = await buscar(prisma, String(req.params.id));
   const intervalos = await prisma.disponibilidade.findMany({ where: { profissionalId: profissional.id } });
   res.json(disponibilidadePublica(profissional, intervalos));
 });
 
 /** Substitui a semana inteira (lista vazia = sem disponibilidade). */
-rotasProfissionais.put('/:id/disponibilidade', permitir('administrador'), async (req, res) => {
+rotasProfissionais.put('/:id/disponibilidade', exigir('profissional.definirDisponibilidade', { registro: doParametro }), async (req, res) => {
   const dados = esquemaDisponibilidade.parse(req.body);
   const intervalos = dados.intervalos.map((i) => ({ diaSemana: i.diaSemana, inicioMinutos: deHHMM(i.inicio), fimMinutos: deHHMM(i.fim) }));
   if (intervalos.some((i) => i.inicioMinutos >= i.fimMinutos)) throw new ErroHttp(400, 'Dados inválidos. O início de cada intervalo deve ser antes do fim.');
