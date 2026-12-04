@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { prisma } from '../db';
 import { alcanceNaRota, exigir, somentePaciente, usuarioDe } from '../http/acesso';
 import { ErroHttp } from '../http/erros';
-import { esquemaHorarios, horariosDisponiveis } from './horarios';
+import { esquemaGrade, esquemaHorarios, gradeDaAgenda, horariosDisponiveis } from './horarios';
 import { confirmarPeloPaciente, esquemaSolicitacao, minhasConsultas, paraPaciente, solicitar } from './portal';
 import * as servico from './servico';
 import { esquemaNovaConsulta, esquemaRemarcacao } from './validacao';

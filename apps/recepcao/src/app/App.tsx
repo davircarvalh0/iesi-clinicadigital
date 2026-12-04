@@ -8,6 +8,7 @@ import { TelaEquipe } from '../telas/administracao/TelaEquipe';
 import { TelaOperacao } from '../telas/administracao/TelaOperacao';
 import { TelaAgenda } from '../telas/agenda/TelaAgenda';
 import { TelaEntrar } from '../telas/entrar/TelaEntrar';
+import { TelaFilaEspera } from '../telas/fila/TelaFilaEspera';
 import { TelaLembretes } from '../telas/lembretes/TelaLembretes';
 import { TelaPaciente } from '../telas/pacientes/TelaPaciente';
 import { TelaPacientes } from '../telas/pacientes/TelaPacientes';

@@ -37,6 +37,7 @@ apontando para um banco de teste com as migrações aplicadas. `npm run verifica
 | US-28 Estados da consulta | [US-28](US-28.md) | — | `test:us28` | Implementada, aguardando revisão |
 | US-29 Indicadores | [US-29](US-29.md) | — | `test:us29` | Implementada, aguardando revisão |
 | US-30 Confirmação pelo WhatsApp | [US-30](US-30.md) | `notificacao/test/us30.test.ts` | `test:us30` | Implementada (simulado); envio real pendente (IM-04) |
+| US-31 Agenda da clínica | [US-31](US-31.md) | `agendamento/test/us31.test.ts`, `recepcao/teste/agenda.test.ts` | `test:us31` | Implementada, aguardando revisão (inclui check-in e fila de espera) |
 
 ## Base encontrada no código (BL)
 

@@ -37,6 +37,7 @@
     "test:us28": "node --test scripts/us28.integracao.test.mjs",
     "test:us29": "node --test scripts/us29.integracao.test.mjs",
     "test:us30": "node --test scripts/us30.integracao.test.mjs",
+    "test:us31": "node --test scripts/us31.integracao.test.mjs",
     "dev:agendamento": "npm run dev -w @clinica/agendamento",
     "dev:notificacao": "npm run dev -w @clinica/notificacao",
     "dev:cadastro": "npm run dev -w @clinica/cadastro",

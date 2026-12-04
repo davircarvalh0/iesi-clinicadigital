@@ -23,6 +23,8 @@ export const esquemaNovaConsulta = z.object({
   profissional: z.string('Informe o profissional.').trim().min(1, 'Informe o profissional.'),
   especialidade: z.string('Informe a especialidade.').trim().min(1, 'Informe a especialidade.'),
   inicio,
+  /** US-31: a consulta atende a um pedido da fila de espera, que sai da fila na mesma transação. */
+  idPedidoEspera: z.uuid('Identificador do pedido da fila inválido.').optional(),
 });
 
 export const esquemaRemarcacao = z.object({ inicio });

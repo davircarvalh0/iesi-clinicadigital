@@ -1,4 +1,4 @@
-import { Activity, Bell, CalendarDays, LogOut, Menu, Radio, ServerCog, User, UserCog, Users } from 'lucide-react';
+import { Activity, Bell, CalendarDays, LogOut, Menu, Radio, ServerCog, User, UserCog, Users, ListPlus } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router';
 import { NOME_PERFIL, pode, TELAS } from '../app/permissoes';

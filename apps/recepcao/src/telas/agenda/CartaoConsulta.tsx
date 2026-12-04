@@ -1,9 +1,11 @@
-import { Bell, BellOff, CalendarClock, Check, CircleHelp, Clock, Link2Off, X } from 'lucide-react';
+import { Bell, BellOff, CalendarClock, Check, CircleHelp, Clock, DoorOpen, Link2Off, Undo2, X } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { pode } from '../../app/permissoes';
 import { useUsuario } from '../../app/sessao';
 import type { Consulta, Lembrete } from '../../api/tipos';
+import { fimDaConsulta, podeFazerCheckin, textoDuracao } from '../../dominio/agenda';
+import type { EstadoChegada } from './chegadas';
 import { dataHora, hora, horaSeg } from '../../dominio/datas';
 import { telefone } from '../../dominio/documentos';
 import { desconhecido, velho, type Frescor } from '../../dominio/frescor';
@@ -18,12 +20,14 @@ interface Props {
   frescorLembretes: Frescor;
   cancelamento?: EstadoCancelamento;
   situacao?: EstadoSituacao;
+  chegada?: EstadoChegada;
   aoRemarcar: () => void;
+  aoRegistrarChegada: (chegou: boolean) => void;
   aoCancelar: () => void;
   aoMudarSituacao: (nova: NovaSituacao) => void;
 }
 
-export function CartaoConsulta({ consulta: c, lembrete, frescorLembretes, cancelamento, situacao, aoRemarcar, aoCancelar, aoMudarSituacao }: Props) {
+export function CartaoConsulta({ consulta: c, lembrete, frescorLembretes, cancelamento, situacao, chegada, aoRemarcar, aoRegistrarChegada, aoCancelar, aoMudarSituacao }: Props) {
   const [confirmando, setConfirmando] = useState<'cancelar' | 'concluida' | 'falta' | null>(null);
   const cancelada = c.status === 'cancelada';
   const ativa = consultaAtiva(c);
@@ -32,11 +36,14 @@ export function CartaoConsulta({ consulta: c, lembrete, frescorLembretes, cancel
   const pendencia = semLeitura ? null : pendenciaDe(c, lembrete);
   const usuario = useUsuario();
   const travado = cancelamento?.fase === 'enviando' || cancelamento?.fase === 'incerto'
-    || situacao?.fase === 'enviando' || situacao?.fase === 'incerto';
+    || situacao?.fase === 'enviando' || situacao?.fase === 'incerto' || chegada?.fase === 'enviando';
 
   return (
     <li className={`horario ${cancelada ? 'horario--cancelado' : ''}`} aria-busy={cancelamento?.fase === 'enviando' || situacao?.fase === 'enviando'}>
-      <time className="horario__hora" dateTime={c.inicio}>{hora(c.inicio)}</time>
+      <div className="horario__tempo">
+        <time className="horario__hora" dateTime={c.inicio}>{hora(c.inicio)}</time>
+        <span className="horario__duracao" title={`Até ${hora(fimDaConsulta(c))}`}>{textoDuracao(c.duracaoMinutos ?? 30)}</span>
+      </div>
       <article className="consulta">
         <div className="consulta__principal">
           <h3 className="consulta__paciente">
@@ -47,7 +54,9 @@ export function CartaoConsulta({ consulta: c, lembrete, frescorLembretes, cancel
           </p>
           <div className="consulta__selos">
             {cancelada && <Selo tom="perigo">Cancelada</Selo>}
+            {c.status === 'agendada' && <Selo>Agendada</Selo>}
             {c.status === 'confirmada' && <Selo tom="info">Confirmada</Selo>}
+            {c.chegadaEm && ativa && <Selo tom="ok"><DoorOpen size={13} aria-hidden="true" /> Chegou às {hora(c.chegadaEm)}</Selo>}
             {c.status === 'concluida' && <Selo tom="ok">Concluída</Selo>}
             {c.status === 'falta' && <Selo tom="perigo">Faltou</Selo>}
             <SeloLembrete lembrete={lembrete} frescor={frescorLembretes} cancelada={cancelada} />
@@ -65,6 +74,7 @@ export function CartaoConsulta({ consulta: c, lembrete, frescorLembretes, cancel
           )}
           <ResultadoCancelamento estado={cancelamento} />
           <ResultadoSituacao estado={situacao} />
+          {chegada?.fase === 'erro' && <p className="consulta__resultado consulta__resultado--erro" role="alert">{chegada.mensagem}</p>}
         </div>
 
         {ativa && (
@@ -84,9 +94,11 @@ export function CartaoConsulta({ consulta: c, lembrete, frescorLembretes, cancel
                 <button type="button" className="botao botao--quieto" onClick={() => setConfirmando('concluida')} disabled={travado}>
                   <Check size={16} aria-hidden="true" /> Concluída
                 </button>
-                <button type="button" className="botao botao--quieto botao--texto-perigo" onClick={() => setConfirmando('falta')} disabled={travado}>
-                  <X size={16} aria-hidden="true" /> Faltou
-                </button>
+                {!c.chegadaEm && (
+                  <button type="button" className="botao botao--quieto botao--texto-perigo" onClick={() => setConfirmando('falta')} disabled={travado}>
+                    <X size={16} aria-hidden="true" /> Faltou
+                  </button>
+                )}
               </>
             )}
             {pode(usuario, 'consulta.cancelar') && (
