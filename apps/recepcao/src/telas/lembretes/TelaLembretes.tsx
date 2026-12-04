@@ -2,11 +2,13 @@ import { keepPreviousData } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { useLeitura } from '../../app/leitura';
+import { podeNaEquipe } from '../../app/permissoes';
+import { useUsuario } from '../../app/sessao';
 import { notificacao, type FiltroPainel } from '../../api/servicos';
 import type { ConfiguracaoEnvio, LembreteNoPainel, StatusLembrete } from '../../api/tipos';
 import { dataHora, hoje, hora, nomeDoDia, chaveDia, somarDias } from '../../dominio/datas';
 import { velho } from '../../dominio/frescor';
-import { descreverEnvio, ORDEM_FILTROS, SITUACAO } from '../../dominio/lembretes';
+import { acaoDoLembrete, descreverEnvio, ORDEM_FILTROS, SITUACAO } from '../../dominio/lembretes';
 import { FlaskConical, Mail, MessageCircle } from 'lucide-react';
 import { Atualizacao, Avatar, Aviso, CabecalhoTela, Carregando, Selo, Vazio } from '../../ui/componentes';
 import { GavetaTrilha } from './GavetaTrilha';
@@ -24,6 +26,7 @@ export function intervalo(periodo: Periodo, dia = hoje()): { de?: string; ate?: 
 }
 
 export function TelaLembretes() {
+  const podeResolver = podeNaEquipe(useUsuario(), 'lembrete.resolver');
   // Links de outras telas (Visão do dia) podem abrir já filtrado: ?periodo=hoje&situacao=falhou,bloqueado
   const [parametros] = useSearchParams();
   const [periodo, setPeriodo] = useState<Periodo>(() => {
@@ -101,8 +104,12 @@ export function TelaLembretes() {
               <tr><th scope="col">Paciente</th><th scope="col">Consulta</th><th scope="col">Envio</th><th scope="col">Tentativas</th><th scope="col">Situação</th><th scope="col"><span className="sr">Ações</span></th></tr>
             </thead>
             <tbody>
-              {dados.itens.map((l) => (
-                <tr key={l.id} className={l.status === 'incerto' && !l.incertoResolvidoEm ? 'tabela__linha--atencao' : ''}>
+              {dados.itens.map((l) => {
+                const acaoDisponivel = acaoDoLembrete(l.status, l.incertoResolvidoEm, l.consultaCanceladaEm);
+                const acao = podeResolver ? acaoDisponivel : 'ver_trilha';
+                const precisaAtencao = acaoDisponivel !== 'ver_trilha';
+                return (
+                <tr key={l.id} className={precisaAtencao ? 'tabela__linha--atencao' : ''}>
                   <td>
                     <div className="tabela__pessoa">
                       <Avatar nome={l.pacienteNome} tamanho="pequeno" />
@@ -117,12 +124,13 @@ export function TelaLembretes() {
                     {l.motivoFalha && <span className="tabela__motivo">{l.motivoFalha}</span>}
                   </td>
                   <td className="tabela__acao">
-                    <button type="button" className={`botao botao--pequeno ${l.status === 'incerto' && !l.incertoResolvidoEm ? 'botao--primario' : 'botao--secundario'}`} onClick={() => setAberto(l)}>
-                      {l.status === 'incerto' && !l.incertoResolvidoEm ? 'Decidir' : 'Ver trilha'}
+                    <button type="button" className={`botao botao--pequeno ${precisaAtencao ? 'botao--primario' : 'botao--secundario'}`} onClick={() => setAberto(l)}>
+                      {acao === 'decidir' ? 'Decidir' : acao === 'resolver_falha' ? 'Resolver falha' : 'Ver trilha'}
                     </button>
                   </td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -144,9 +152,18 @@ function DescricaoEnvio({ l }: { l: LembreteNoPainel }) {
   const modo = descreverEnvio(l.modoEnvio, l.canalEnvio);
   if (l.status === 'programado' || l.status === 'bloqueado') return <span>Previsto para {dataHora(l.enviarEm)}</span>;
   if (l.status === 'cancelado') return <span className="nota">Não será enviado</span>;
+  const resumoData = l.status === 'entregue' && l.entregueEm
+    ? `Entregue ${dataHora(l.entregueEm)}`
+    : l.status === 'devolvido' && l.devolvidoEm
+      ? `Devolvido ${dataHora(l.devolvidoEm)}`
+      : l.status === 'aceito_provedor' && l.enviadoEm
+        ? `Aceito ${dataHora(l.enviadoEm)}`
+        : l.enviadoEm
+          ? `Concluído ${dataHora(l.enviadoEm)}`
+          : `Previsto para ${dataHora(l.enviarEm)}`;
   return (
     <span>
-      {l.enviadoEm ? `Concluído ${dataHora(l.enviadoEm)}` : `Previsto para ${dataHora(l.enviarEm)}`}
+      {resumoData}
       {modo && <span className="tabela__secundario">{modo}</span>}
     </span>
   );

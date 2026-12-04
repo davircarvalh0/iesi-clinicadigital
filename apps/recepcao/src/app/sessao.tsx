@@ -1,21 +1,27 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { configurarSessao } from '../api/cliente';
-import { acesso } from '../api/servicos';
-import type { Usuario } from '../api/tipos';
+import { acesso, cadastro } from '../api/servicos';
+import type { Usuario, UsuarioSessao } from '../api/tipos';
 
 interface Sessao {
-  usuario: Usuario | null;
+  usuario: UsuarioSessao | null;
   /** Motivo do último encerramento automático, mostrado na tela de entrada. */
   aviso: string | null;
   entrar: (email: string, senha: string) => Promise<void>;
   sair: (aviso?: string) => void;
   /** Reflete na sessão local um dado da própria conta já salvo no Cadastro (ex.: nome, após editar "Minha conta"). */
-  atualizarUsuario: (usuario: Usuario) => void;
+  atualizarUsuario: (dados: Partial<Pick<Usuario, 'nome'>>) => void;
 }
 
 const Contexto = createContext<Sessao | null>(null);
 const CHAVE = 'clinica.sessao';
+/** Releitura periódica das permissões: um ajuste individual vale na sessão aberta, sem novo login. */
+export const RELER_PERMISSOES_MS = 60_000;
+/** Intervalo mínimo entre duas releituras disparadas por foco ou por recusa (403). */
+const RELER_NO_MINIMO_MS = 5_000;
+
+const mesmas = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 /** O token expira em 30 min; o prazo vem dentro dele (parte antes do ponto, em base64url). */
 function expiraEm(token: string): number {
@@ -27,10 +33,11 @@ function expiraEm(token: string): number {
   }
 }
 
-function sessaoGuardada(): { usuario: Usuario; token: string } | null {
+function sessaoGuardada(): { usuario: UsuarioSessao; token: string } | null {
   try {
     const salvo = JSON.parse(sessionStorage.getItem(CHAVE) ?? 'null');
-    if (salvo?.token && salvo?.usuario && expiraEm(salvo.token) > Date.now()) return salvo;
+    // Sessão guardada antes da matriz de acesso não tem `permissoes`: pede login de novo.
+    if (salvo?.token && salvo?.usuario && 'permissoes' in salvo.usuario && expiraEm(salvo.token) > Date.now()) return salvo;
   } catch { /* armazenamento indisponível: começa sem sessão */ }
   return null;
 }
@@ -54,13 +61,50 @@ export function ProvedorSessao({ children }: { children: ReactNode }) {
     setEstado({ usuario: null, token: null, aviso: aviso ?? null });
   }, [cliente, estado.token]);
 
+  // As permissões individuais podem mudar com a sessão aberta (o servidor já as aplica a cada pedido).
+  // A tela se atualiza ao voltar o foco, a cada minuto e logo depois de uma recusa (403).
+  const ultimaLeitura = useRef(0);
+  const releitura = useRef<AbortController | null>(null);
+  const relerPermissoes = useCallback((forcar = false) => {
+    if (!estado.token || estado.usuario?.perfil === 'paciente') return;
+    const agora = Date.now();
+    if (!forcar && agora - ultimaLeitura.current < RELER_NO_MINIMO_MS) return;
+    ultimaLeitura.current = agora;
+    releitura.current?.abort();
+    const controle = new AbortController();
+    releitura.current = controle;
+    const token = estado.token;
+    cadastro.minhasPermissoes(controle.signal).then(({ permissoes }) => {
+      setEstado((atual) => {
+        if (atual.token !== token || !atual.usuario || mesmas(atual.usuario.permissoes, permissoes)) return atual;
+        const usuario = { ...atual.usuario, permissoes };
+        try { sessionStorage.setItem(CHAVE, JSON.stringify({ usuario, token })); } catch { /* sem armazenamento */ }
+        return { ...atual, usuario };
+      });
+    }).catch(() => { /* sem rede: mantém as atuais; o servidor continua decidindo */ });
+  }, [estado.token, estado.usuario?.perfil]);
+
   useEffect(() => {
-    configurarSessao(estado.token, () => sair('Sua sessão expirou. Entre de novo para continuar.'));
+    if (!estado.token) return;
+    const aoVoltar = () => { if (document.visibilityState === 'visible') relerPermissoes(); };
+    const timer = setInterval(() => relerPermissoes(true), RELER_PERMISSOES_MS);
+    window.addEventListener('focus', aoVoltar);
+    document.addEventListener('visibilitychange', aoVoltar);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener('focus', aoVoltar);
+      document.removeEventListener('visibilitychange', aoVoltar);
+      releitura.current?.abort();
+    };
+  }, [estado.token, relerPermissoes]);
+
+  useEffect(() => {
+    configurarSessao(estado.token, () => sair('Sua sessão expirou. Entre de novo para continuar.'), () => relerPermissoes());
     if (!estado.token) return;
     const restante = expiraEm(estado.token) - Date.now();
     const timer = setTimeout(() => sair('Sua sessão expirou. Entre de novo para continuar.'), Math.max(0, restante));
     return () => clearTimeout(timer);
-  }, [estado.token, sair]);
+  }, [estado.token, sair, relerPermissoes]);
 
   const entrar = useCallback(async (email: string, senha: string) => {
     const { usuario, token } = await acesso.entrar(email, senha);
@@ -69,9 +113,12 @@ export function ProvedorSessao({ children }: { children: ReactNode }) {
     setEstado({ usuario, token, aviso: null });
   }, []);
 
-  const atualizarUsuario = useCallback((usuario: Usuario) => {
+  const atualizarUsuario = useCallback((dados: Partial<Pick<Usuario, 'nome'>>) => {
     setEstado((atual) => {
-      if (!atual.token) return atual;
+      if (!atual.token || !atual.usuario) return atual;
+      // Perfil e vínculo não mudam aqui: mudá-los encerra a sessão no Cadastro. As permissões individuais
+      // chegam por `relerPermissoes`.
+      const usuario = { ...atual.usuario, ...dados };
       try { sessionStorage.setItem(CHAVE, JSON.stringify({ usuario, token: atual.token })); } catch { /* sem armazenamento */ }
       return { ...atual, usuario };
     });
@@ -91,7 +138,7 @@ export function useSessao(): Sessao {
 }
 
 /** Usuário logado; só para telas que já estão atrás da proteção de rota. */
-export function useUsuario(): Usuario {
+export function useUsuario(): UsuarioSessao {
   const { usuario } = useSessao();
   if (!usuario) throw new Error('Tela protegida sem usuário');
   return usuario;

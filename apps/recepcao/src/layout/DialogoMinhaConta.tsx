@@ -4,7 +4,7 @@ import { motivo, statusDe } from '../api/cliente';
 import { cadastro } from '../api/servicos';
 import { useSessao, useUsuario } from '../app/sessao';
 import { Avatar, Aviso, Campo, EntradaSenha, Sobreposicao } from '../ui/componentes';
-import { NOME_PERFIL } from './Estrutura';
+import { NOME_PERFIL } from '../app/permissoes';
 
 /**
  * US-25: autoatendimento da própria conta. Só pede o nome (não o e-mail): a sessão guarda o e-mail
@@ -36,7 +36,7 @@ function SecaoNome() {
 
   const salvar = useMutation({
     mutationFn: () => cadastro.atualizarMinhaConta({ nome: nome.trim() }),
-    onSuccess: () => { atualizarUsuario({ ...usuario, nome: nome.trim() }); setAviso({ tom: 'ok', texto: 'Nome salvo.' }); },
+    onSuccess: () => { atualizarUsuario({ nome: nome.trim() }); setAviso({ tom: 'ok', texto: 'Nome salvo.' }); },
     onError: (e) => setAviso({ tom: 'perigo', texto: statusDe(e) === 409 ? 'E-mail já cadastrado.' : `Não foi possível salvar: ${motivo(e)}.` }),
   });
 

@@ -7,7 +7,7 @@ import { chaveDia, inicioDaSemana, momentoRecife, somarDias } from '../src/domin
 import { cpfCompleto, cpfProtegido, iniciais, mascararCpfDigitado, mascararTelefoneDigitado } from '../src/dominio/documentos';
 import { juntarOcorrencias } from '../src/dominio/eventos';
 import { desconhecido, frescorDe, velho } from '../src/dominio/frescor';
-import { pendenciaDe } from '../src/dominio/lembretes';
+import { acaoDoLembrete, ORDEM_FILTROS, pendenciaDe, SITUACAO } from '../src/dominio/lembretes';
 import { conferir, MARGEM_CONFERENCIA_MS, resultadoDaFalha } from '../src/telas/agenda/cancelamentos';
 import { conferirSituacao, resultadoDaFalhaSituacao } from '../src/telas/agenda/situacao';
 import { passosDaTrilha } from '../src/telas/lembretes/GavetaTrilha';
@@ -56,9 +56,49 @@ describe('pendência de sincronização entre agenda e lembrete', () => {
     assert.equal(pendenciaDe(consulta({ status: 'cancelada' }), lembrete()), 'cancelamento');
   });
   it('lembrete já encerrado não fica pendente após cancelamento', () => {
-    for (const status of ['cancelado', 'simulado', 'aceito_provedor', 'falhou', 'bloqueado', 'incerto'] as const) {
+    for (const status of ['cancelado', 'simulado', 'aceito_provedor', 'entregue', 'devolvido', 'falhou', 'bloqueado', 'incerto'] as const) {
       assert.equal(pendenciaDe(consulta({ status: 'cancelada' }), lembrete({ status })), null, status);
     }
+  });
+});
+
+describe('visibilidade de entrega, devolução e ação na aba Lembretes', () => {
+  it('expõe situações programado, aceito_provedor, entregue e devolvido com devolvido no topo dos filtros', () => {
+    assert.equal(SITUACAO.entregue.nome, 'Entregue');
+    assert.equal(SITUACAO.entregue.tom, 'ok');
+    assert.equal(SITUACAO.devolvido.nome, 'Devolvido');
+    assert.equal(SITUACAO.devolvido.tom, 'perigo');
+    assert.equal(ORDEM_FILTROS[0], 'devolvido');
+    assert.ok(ORDEM_FILTROS.includes('entregue'));
+  });
+
+  it('destaca ação clara para devolução, falha e envio sem confirmação, mas bloqueia reenvio se a consulta foi cancelada', () => {
+    assert.equal(acaoDoLembrete('devolvido', null), 'resolver_falha');
+    assert.equal(acaoDoLembrete('falhou', null), 'resolver_falha');
+    assert.equal(acaoDoLembrete('devolvido', null, '2026-12-04T12:00:00Z'), 'ver_trilha');
+    assert.equal(acaoDoLembrete('falhou', null, '2026-12-04T12:00:00Z'), 'ver_trilha');
+    assert.equal(acaoDoLembrete('incerto', null), 'decidir');
+    assert.equal(acaoDoLembrete('incerto', '2026-12-04T12:00:00Z'), 'ver_trilha');
+    assert.equal(acaoDoLembrete('entregue', null), 'ver_trilha');
+    assert.equal(acaoDoLembrete('aceito_provedor', null), 'ver_trilha');
+    assert.equal(acaoDoLembrete('programado', null), 'ver_trilha');
+  });
+
+  it('trilha exibe eventos de entrega confirmada e devolução do Resend', () => {
+    const passos = passosDaTrilha({
+      lembrete: {
+        id: 'l1', idConsulta: 'c1', status: 'devolvido', enviarEm: FUTURO, enviadoEm: '2026-12-04T12:00:00Z',
+        entregueEm: null, devolvidoEm: '2026-12-04T12:01:00Z', tentativas: 1, motivoFalha: 'E-mail devolvido pelo provedor (bounce)',
+        modoEnvio: 'real', canalEnvio: 'email', idExterno: 're_1', inicioConsulta: FUTURO, idEventoConsulta: null, incertoResolvidoEm: null,
+      },
+      atividades: [
+        { id: 'a1', acao: 'lembrete.entregue', descricao: 'Entrega confirmada', idEvento: 'svix-1', ocorridoEm: '2026-12-04T12:00:30Z' },
+        { id: 'a2', acao: 'lembrete.devolvido', descricao: 'Bounce', idEvento: 'svix-2', ocorridoEm: '2026-12-04T12:01:00Z' },
+      ],
+      tentativas: [],
+      resolucoes: [],
+    });
+    assert.deepEqual(passos.map((p) => p.titulo), ['Entrega confirmada', 'E-mail devolvido']);
   });
 });
 

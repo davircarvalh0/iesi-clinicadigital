@@ -15,13 +15,14 @@ interface Props {
   consultasPorId: Map<string, Consulta>;
   /** Pedidos aguardando na fila de espera; a grade avisa quem aceitaria um horário livre do profissional. */
   fila?: PedidoEspera[];
+  podeEscolher: (profissionalId: string) => boolean;
   aoEscolher: (profissionalId: string, inicio: string) => void;
 }
 
 const MOTIVO = { passado: 'Horário já começou', inativo: 'Profissional inativo' } as const;
 
 /** Onde ainda cabe atendimento: a grade de cada profissional no dia, a partir da disponibilidade cadastrada. */
-export function GradeHorarios({ grade, frescor, dia, filtro, turno, consultasPorId, fila, aoEscolher }: Props) {
+export function GradeHorarios({ grade, frescor, dia, filtro, turno, consultasPorId, fila, podeEscolher, aoEscolher }: Props) {
   if (!grade) {
     return frescor === 'indisponivel'
       ? <Aviso tom="alerta">Não foi possível carregar os horários livres. A agenda abaixo continua valendo.</Aviso>
@@ -70,7 +71,7 @@ export function GradeHorarios({ grade, frescor, dia, filtro, turno, consultasPor
               : (
                 <ol className="grade-linha__horarios">
                   {horarios.map((h) => (
-                    <li key={h.inicio}><ChipHorario h={h} consultasPorId={consultasPorId} aoEscolher={() => aoEscolher(p.profissionalId, h.inicio)} /></li>
+                    <li key={h.inicio}><ChipHorario h={h} consultasPorId={consultasPorId} aoEscolher={podeEscolher(p.profissionalId) ? () => aoEscolher(p.profissionalId, h.inicio) : undefined} /></li>
                   ))}
                 </ol>
               )}
@@ -86,8 +87,9 @@ export function GradeHorarios({ grade, frescor, dia, filtro, turno, consultasPor
   );
 }
 
-function ChipHorario({ h, consultasPorId, aoEscolher }: { h: HorarioDaGrade; consultasPorId: Map<string, Consulta>; aoEscolher: () => void }) {
+function ChipHorario({ h, consultasPorId, aoEscolher }: { h: HorarioDaGrade; consultasPorId: Map<string, Consulta>; aoEscolher?: () => void }) {
   if (h.estado === 'livre') {
+    if (!aoEscolher) return <span className="horario-grade horario-grade--livre">{hora(h.inicio)}<span className="visualmente-oculto"> livre</span></span>;
     return (
       <button type="button" className="horario-grade horario-grade--livre" onClick={aoEscolher} title={`Livre: agendar às ${hora(h.inicio)}`}>
         {hora(h.inicio)}

@@ -1,5 +1,7 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
+import { pode } from '../../app/permissoes';
+import { useUsuario } from '../../app/sessao';
 import { motivo, statusDe, tipoDaFalha } from '../../api/cliente';
 import { cadastro, notificacao } from '../../api/servicos';
 import type { Autorizacao, Canal, OrigemAutorizacao, PacienteDetalhado } from '../../api/tipos';
@@ -12,6 +14,7 @@ type Pedido = { canal: Canal; situacao: 'autorizado' | 'revogado' };
 /** Autorização de contato por canal (US-14). Sem registro não é autorização. */
 export function SecaoAutorizacoes({ paciente: p, aoRegistrar }: { paciente: PacienteDetalhado; aoRegistrar: () => Promise<unknown> }) {
   const [pedido, setPedido] = useState<Pedido | null>(null);
+  const podeRegistrar = pode(useUsuario(), 'paciente.registrarAutorizacao');
   const [aviso, setAviso] = useState<{ tom: 'ok' | 'alerta' | 'perigo'; texto: string } | null>(null);
   const copia = useQuery({ queryKey: ['autorizacoes', p.id, 'notificacao'], queryFn: ({ signal }) => notificacao.autorizacoes(p.id, signal), refetchInterval: 4000, retry: false });
   const historico = useQuery({ queryKey: ['autorizacoes', p.id, 'historico'], queryFn: ({ signal }) => cadastro.historicoAutorizacoes(p.id, signal) });
@@ -52,7 +55,8 @@ export function SecaoAutorizacoes({ paciente: p, aoRegistrar }: { paciente: Paci
                       : <span className="autorizacao__pendente">A Notificação ainda não recebeu este registro.</span>))}
                 </p>
               </div>
-              <button type="button" role="switch" aria-checked={a.situacao === 'autorizado'}
+              <button type="button" role="switch" aria-checked={a.situacao === 'autorizado'} disabled={!podeRegistrar}
+                title={podeRegistrar ? undefined : 'Seu acesso não permite registrar autorizações.'}
                 aria-label={`${NOME_CANAL[canal]}: ${a.situacao === 'autorizado' ? 'autorizado. Revogar' : 'não autorizado. Registrar autorização'}`}
                 className={`chave ${a.situacao === 'autorizado' ? 'chave--ligada' : ''}`}
                 onClick={() => { setAviso(null); setPedido({ canal, situacao: a.situacao === 'autorizado' ? 'revogado' : 'autorizado' }); }}>

@@ -4,6 +4,8 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { motivo, tipoDaFalha } from '../../api/cliente';
 import { agendamento, cadastro } from '../../api/servicos';
 import type { Consulta, PacienteDetalhado, PedidoEspera } from '../../api/tipos';
+import { alcanceDe, TELAS } from '../../app/permissoes';
+import { useUsuario } from '../../app/sessao';
 import { dataCurta, hoje, momentoRecife } from '../../dominio/datas';
 import { cpfCompleto, mascararCpfDigitado, mascararTelefoneDigitado, soDigitos, telefone } from '../../dominio/documentos';
 import { pedidoCompativel as pedidoAceita } from '../../dominio/agenda';
@@ -25,11 +27,14 @@ interface Props {
 }
 
 export function GavetaNovaConsulta({ diaSugerido, sugestao, aoFechar, aoAgendar, aoFalhar }: Props) {
+  const usuario = useUsuario();
+  const podeAcessarFila = TELAS.filaEspera(usuario);
+  const soProprios = alcanceDe(usuario, 'consulta.agendar') === 'proprios';
   const [cpf, setCpf] = useState('');
   const [busca, setBusca] = useState<Busca>({ estado: 'inicial' });
   const [nome, setNome] = useState('');
   const [fone, setFone] = useState('');
-  const [profissional, setProfissional] = useState(sugestao?.profissionalId ?? '');
+  const [profissional, setProfissional] = useState(soProprios ? usuario.profissionalId ?? '' : sugestao?.profissionalId ?? '');
   const [dia, setDia] = useState(diaSugerido);
   const [horario, setHorario] = useState(sugestao?.horario ?? '09:00');
   const [erro, setErro] = useState<string | null>(null);
@@ -37,15 +42,18 @@ export function GavetaNovaConsulta({ diaSugerido, sugestao, aoFechar, aoAgendar,
   const [daFila, setDaFila] = useState<PedidoEspera | null>(null);
   const pedido = useRef<AbortController | null>(null);
 
-  const profissionais = useQuery({ queryKey: ['profissionais'], queryFn: ({ signal }) => agendamento.profissionais(signal), staleTime: 60_000 });
+  const profissionais = useQuery({
+    queryKey: ['profissionais'], queryFn: ({ signal }) => agendamento.profissionais(signal), staleTime: 60_000,
+    select: (lista) => soProprios ? lista.filter((p) => p.id === usuario.profissionalId) : lista,
+  });
   const escolhido = profissionais.data?.find((p) => p.id === profissional);
   const fila = useQuery({
     queryKey: ['fila-compativel', profissional, dia],
     queryFn: ({ signal }) => agendamento.filaCompativel(profissional, dia, signal),
-    enabled: !!profissional && /^\d{4}-\d{2}-\d{2}$/.test(dia),
+    enabled: podeAcessarFila && !!profissional && /^\d{4}-\d{2}-\d{2}$/.test(dia),
     staleTime: 10_000,
   });
-  const filaVisivel = (fila.data ?? []).filter((x) => x.id !== daFila?.id);
+  const filaVisivel = podeAcessarFila ? (fila.data ?? []).filter((x) => x.id !== daFila?.id) : [];
 
   const usarDaFila = (x: PedidoEspera) => {
     pedido.current?.abort();
@@ -116,7 +124,7 @@ export function GavetaNovaConsulta({ diaSugerido, sugestao, aoFechar, aoAgendar,
       profissional: escolhido!.nome,
       especialidade: escolhido!.especialidade,
       inicio: momentoRecife(dia, horario),
-      idPedidoEspera: daFila && escolhido && pedidoAceita(daFila, escolhido, dia) ? daFila.id : undefined,
+      idPedidoEspera: podeAcessarFila && daFila && escolhido && pedidoAceita(daFila, escolhido, dia) ? daFila.id : undefined,
     }),
     onSuccess: async (consulta) => { await aoAgendar(consulta); aoFechar(); },
     onError: (falha) => {

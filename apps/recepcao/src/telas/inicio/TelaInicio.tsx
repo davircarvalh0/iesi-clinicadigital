@@ -1,6 +1,6 @@
 import { ArrowRight, Bell, CalendarDays, Check, ListPlus, Sparkles } from 'lucide-react';
 import { Link } from 'react-router';
-import { inicioDoPerfil } from '../../app/perfis';
+import { inicioDe } from '../../app/permissoes';
 import { useSessao } from '../../app/sessao';
 import { Avatar, Selo } from '../../ui/componentes';
 import { Marca } from '../../ui/Marca';
@@ -13,7 +13,7 @@ import { linkWhatsapp } from '../../app/contato';
  */
 export function TelaInicio() {
   const { usuario } = useSessao();
-  const destino = usuario ? inicioDoPerfil(usuario.perfil) : '/entrar';
+  const destino = usuario ? inicioDe(usuario) : '/entrar';
   const rotuloEntrar = usuario ? 'Abrir a recepção' : 'Entrar';
   // O portal usa a mesma entrada: quem entra com conta de paciente cai direto no /portal.
   const destinoPortal = usuario?.perfil === 'paciente' ? '/portal' : '/entrar';

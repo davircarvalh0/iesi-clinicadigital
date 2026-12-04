@@ -2,12 +2,12 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { FUSO_CLINICA, instanteNaClinica, noFusoDaClinica, proximoDia } from '../agenda/horario';
 import { prisma } from '../db';
-import { permitir } from '../http/acesso';
+import { exigir } from '../http/acesso';
 import { ErroHttp } from '../http/erros';
 import { montarRelatorio } from './relatorio';
 
 export const rotasIndicadores = Router();
-rotasIndicadores.use(permitir('administrador'));
+rotasIndicadores.use(exigir('indicadores.ver'));
 
 const SITUACOES = ['agendada', 'confirmada', 'concluida', 'cancelada', 'falta'] as const;
 type Situacao = (typeof SITUACOES)[number];

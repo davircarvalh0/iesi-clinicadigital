@@ -14,7 +14,7 @@ import { Atualizacao, Aviso, Avatar, CabecalhoTela, Carregando, Selo, Vazio } fr
 
 const INTERVALO_MS = 15_000;
 /** Lembretes que pedem decisão da recepção (mesmos filtros da tela Lembretes). */
-const LEMBRETES_COM_PROBLEMA: StatusLembrete[] = ['incerto', 'falhou', 'bloqueado'];
+const LEMBRETES_COM_PROBLEMA: StatusLembrete[] = ['devolvido', 'incerto', 'falhou', 'bloqueado'];
 
 /**
  * Visão do dia: pendências de hoje e próximos atendimentos, num lugar só.
@@ -47,7 +47,7 @@ export function TelaVisaoDoDia() {
       titulo: 'A fechar', texto: maisAntiga ? `Já terminaram sem registro de concluída ou falta. A mais antiga é de ${dataCurta(maisAntiga.inicio)}.` : 'Consultas que já terminaram sem registro de concluída ou falta.',
       para: maisAntiga && chaveDia(maisAntiga.inicio) !== dia ? `/agenda?dia=${chaveDia(maisAntiga.inicio)}` : '/agenda', acao: 'Abrir a agenda' },
     { id: 'lembretes', icone: <BellRing size={20} />, tom: 'perigo', numero: qtdLembretes, erro: lembretes.isError && !lembretes.data,
-      titulo: 'Lembretes com problema', texto: 'Falharam, foram bloqueados ou estão sem confirmação de envio.', para: `/lembretes?periodo=hoje&situacao=${LEMBRETES_COM_PROBLEMA.join(',')}`, acao: 'Ver lembretes' },
+      titulo: 'Lembretes com problema', texto: 'Falharam, voltaram (e-mail devolvido), foram bloqueados ou estão sem confirmação de envio.', para: `/lembretes?periodo=hoje&situacao=${LEMBRETES_COM_PROBLEMA.join(',')}`, acao: 'Ver lembretes' },
     { id: 'fila', icone: <ListPlus size={20} />, tom: 'marca', numero: fila.data && grade.data ? comVaga.length : null, erro: (fila.isError && !fila.data) || (grade.isError && !grade.data),
       titulo: 'Fila com vaga hoje', texto: 'Pedidos da fila de espera que cabem num horário livre de hoje.', para: '/fila-espera', acao: 'Ver fila de espera' },
     ...(admin ? [{ id: 'erros', icone: <ServerCrash size={20} />, tom: 'perigo' as const, numero: erros.data ? erros.data.length : null, erro: erros.isError,

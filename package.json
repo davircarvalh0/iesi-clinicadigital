@@ -14,6 +14,8 @@
     "test": "npm run test --workspaces --if-present",
     "test:integracao": "node --test scripts/us07.integracao.test.mjs",
     "test:acesso": "node --test scripts/acesso.integracao.test.mjs",
+    "test:matriz": "node --test scripts/matriz-acesso.integracao.test.mjs scripts/permissoes-individuais.integracao.test.mjs",
+    "test:migracao-permissoes": "node --test scripts/migracao-permissoes.test.mjs",
     "test:us01:reinicio": "node --test scripts/us01.reinicio.test.mjs",
     "test:us03": "node --test scripts/us03.integracao.test.mjs",
     "test:us04": "node --test scripts/us04.integracao.test.mjs",

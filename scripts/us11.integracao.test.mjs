@@ -83,19 +83,22 @@ test('US-11 CA2: remarcações em sequência terminam no horário da última, se
 
   const primeiro = new Date(Date.now() + 3 * 86400000).toISOString();
   const segundo = new Date(Date.now() + 5 * 86400000).toISOString();
-  await Promise.all([remarcar(consulta.id, primeiro), remarcar(consulta.id, segundo)].map(async (p) => {
+  const remarcacoes = await Promise.all([remarcar(consulta.id, primeiro), remarcar(consulta.id, segundo)].map(async (p) => {
     const resposta = await p;
     assert.equal(resposta.status, 200);
+    return resposta.dados;
   }));
+  const [ultima, anterior] = remarcacoes.sort((a, b) => b.sequencia - a.sequencia);
+  assert.equal(ultima.sequencia, anterior.sequencia + 1);
+  assert.notEqual(ultima.inicio, anterior.inicio);
 
   const lembrete = await aguardar(
     () => buscarLembrete(consulta.id),
-    (l) => l?.status === 'programado',
-    'lembrete reprogramado estabiliza',
+    (l) => l?.status === 'programado' && l.inicioConsulta === ultima.inicio,
+    'lembrete reflete a remarcação com maior sequência',
   );
-  assert.equal(new Date(lembrete.enviarEm) < new Date(segundo), true);
-  // Independentemente da ordem de entrega das duas remarcações, o resultado final reflete
-  // a consulta publicada por último pelo Agendamento (sequência mais alta), nunca a anterior.
+  assert.ok(new Date(lembrete.enviarEm) < new Date(ultima.inicio));
+  // Requisições concorrentes podem terminar em qualquer ordem. A sequência gravada define a última remarcação.
   const consultaAtual = (await api('agendamento/consultas')).dados.find((c) => c.id === consulta.id);
-  assert.equal(consultaAtual.inicio, segundo);
+  assert.equal(consultaAtual.inicio, ultima.inicio);
 });

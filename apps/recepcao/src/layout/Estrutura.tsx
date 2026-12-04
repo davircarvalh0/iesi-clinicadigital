@@ -1,7 +1,7 @@
 import { Activity, BarChart3, Bell, CalendarClock, CalendarDays, ListPlus, LogOut, Menu, Search, Sun, User, UserCog, Users } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router';
-import { RECEPCAO } from '../app/perfis';
+import { NOME_PERFIL, pode, TELAS } from '../app/permissoes';
 import { useLeitura } from '../app/leitura';
 import { useSessao, useUsuario } from '../app/sessao';
 import { saude, type NomeServico } from '../api/servicos';
@@ -9,8 +9,6 @@ import { Avatar } from '../ui/componentes';
 import { Marca, SimboloMarca } from '../ui/Marca';
 import { DialogoMinhaConta } from './DialogoMinhaConta';
 import { PainelIntegracao } from './PainelIntegracao';
-
-export const NOME_PERFIL = { administrador: 'Administração', recepcionista: 'Recepção', profissional: 'Profissional', paciente: 'Paciente' } as const;
 
 function lerPreferencia(): boolean {
   try { return localStorage.getItem('clinica.integracao') === 'aberta'; } catch { return false; }
@@ -20,10 +18,13 @@ export function Estrutura() {
   const usuario = useUsuario();
   const { sair } = useSessao();
   const local = useLocation();
-  const recepcao = RECEPCAO.includes(usuario.perfil);
+  // Saúde dos serviços e eventos ao vivo: para quem acompanha a integração.
+  const recepcao = TELAS.integracao(usuario);
   const [integracao, setIntegracao] = useState(lerPreferencia);
   const [menuAberto, setMenuAberto] = useState(false);
   const [minhaConta, setMinhaConta] = useState(false);
+  const agenda = TELAS.visaoDoDia(usuario) || TELAS.agenda(usuario) || TELAS.filaEspera(usuario);
+  const atendimento = TELAS.pacientes(usuario) || TELAS.lembretes(usuario);
 
   useEffect(() => setMenuAberto(false), [local.pathname]);
   useEffect(() => {
@@ -38,24 +39,29 @@ export function Estrutura() {
         {recepcao && <div className="lateral__servicos"><SaudeServicos /></div>}
 
         <nav className="navegacao" aria-label="Principal">
-          {/* Cada grupo só aparece para quem tem permissão nas telas dele (as rotas conferem de novo em App.tsx). */}
-          {recepcao && <>
+          {/* Grupos: Agenda, Pacientes e Lembretes, Equipe e acessos, Operação. Cada item segue a matriz de acesso
+              (app/permissoes.ts); as rotas conferem de novo em App.tsx. */}
+          {agenda && <>
             <p className="navegacao__grupo">Agenda</p>
-            <Item para="/hoje" icone={<Sun size={20} />}>Visão do dia</Item>
-            <Item para="/agenda" icone={<CalendarDays size={20} />}>Agenda</Item>
-            <Item para="/fila-espera" icone={<ListPlus size={20} />}>Fila de espera</Item>
-            <span className="navegacao__separador" aria-hidden="true" />
-            <Item para="/pacientes" icone={<Users size={20} />}>Pacientes</Item>
-            <Item para="/lembretes" icone={<Bell size={20} />}>Lembretes</Item>
+            {TELAS.visaoDoDia(usuario) && <Item para="/hoje" icone={<Sun size={20} />}>Visão do dia</Item>}
+            {TELAS.agenda(usuario) && <Item para="/agenda" icone={<CalendarDays size={20} />}>Agenda</Item>}
+            {TELAS.filaEspera(usuario) && <Item para="/fila-espera" icone={<ListPlus size={20} />}>Fila de espera</Item>}
           </>}
-          {usuario.perfil === 'profissional' && <Item para="/minha-agenda" icone={<CalendarDays size={20} />}>Minha agenda</Item>}
-          {usuario.perfil === 'administrador' && <>
+          {agenda && atendimento && <span className="navegacao__separador" aria-hidden="true" />}
+          {TELAS.pacientes(usuario) && <Item para="/pacientes" icone={<Users size={20} />}>Pacientes</Item>}
+          {TELAS.lembretes(usuario) && <Item para="/lembretes" icone={<Bell size={20} />}>Lembretes</Item>}
+          {TELAS.minhaAgenda(usuario) && <Item para="/minha-agenda" icone={<CalendarDays size={20} />}>Minha agenda</Item>}
+          {(TELAS.equipe(usuario) || TELAS.disponibilidade(usuario)) && <>
             <p className="navegacao__grupo">Equipe e acessos</p>
-            <Item para="/administracao/equipe" icone={<UserCog size={20} />}>Equipe</Item>
-            <Item para="/administracao/disponibilidade" icone={<CalendarClock size={20} />}>Disponibilidade</Item>
+            {TELAS.equipe(usuario) && (
+              <Item para="/administracao/equipe" icone={<UserCog size={20} />}>{pode(usuario, 'funcionario.gerenciar') ? 'Equipe' : 'Profissionais'}</Item>
+            )}
+            {TELAS.disponibilidade(usuario) && <Item para="/administracao/disponibilidade" icone={<CalendarClock size={20} />}>Disponibilidade</Item>}
+          </>}
+          {(TELAS.operacao(usuario) || TELAS.relatorios(usuario)) && <>
             <p className="navegacao__grupo">Operação</p>
-            <Item para="/administracao/operacao" icone={<Activity size={20} />}>Serviços e eventos</Item>
-            <Item para="/administracao/relatorios" icone={<BarChart3 size={20} />}>Relatórios</Item>
+            {TELAS.operacao(usuario) && <Item para="/administracao/operacao" icone={<Activity size={20} />}>Serviços e eventos</Item>}
+            {TELAS.relatorios(usuario) && <Item para="/administracao/relatorios" icone={<BarChart3 size={20} />}>Relatórios</Item>}
           </>}
         </nav>
 
@@ -85,7 +91,7 @@ export function Estrutura() {
           {recepcao ? <div className="barra-topo__servicos"><SaudeServicos /></div> : <span />}
           {recepcao && (
             <div className="barra-topo__direita">
-              <BuscaGlobal />
+              {TELAS.pacientes(usuario) && <BuscaGlobal />}
               <button type="button" className={`botao botao--secundario botao--pequeno integracao-botao ${integracao ? 'integracao-botao--ativo' : ''}`}
                 aria-pressed={integracao} onClick={() => setIntegracao((v) => !v)}>
                 <span className="integracao-botao__ponto" aria-hidden="true" /> <span className="barra-topo__rotulo">Integração ao vivo</span>

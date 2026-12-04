@@ -2,6 +2,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, Pencil } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
+import { pode } from '../../app/permissoes';
+import { useUsuario } from '../../app/sessao';
 import { motivo, statusDe } from '../../api/cliente';
 import { agendamento, cadastro } from '../../api/servicos';
 import { chaveDia, dataHora, hoje } from '../../dominio/datas';
@@ -14,6 +16,7 @@ export function TelaPaciente() {
   const { id = '' } = useParams();
   const cliente = useQueryClient();
   const [editando, setEditando] = useState(false);
+  const podeEditar = pode(useUsuario(), 'paciente.editarContato');
   const paciente = useQuery({ queryKey: ['paciente', id], queryFn: ({ signal }) => cadastro.paciente(id, signal), refetchInterval: 10_000 });
   const consultas = useQuery({ queryKey: ['consultas'], queryFn: ({ signal }) => agendamento.consultas(signal), refetchInterval: 10_000 });
   const recarregar = () => Promise.all([
@@ -58,7 +61,7 @@ export function TelaPaciente() {
             {proximas.length > 0 && <Selo tom="info">{proximas.length} consulta{proximas.length > 1 ? 's' : ''} marcada{proximas.length > 1 ? 's' : ''}</Selo>}
           </div>
         </div>
-        {!editando && <button type="button" className="botao botao--secundario" onClick={() => setEditando(true)}><Pencil size={16} aria-hidden="true" /> Editar dados</button>}
+        {!editando && podeEditar && <button type="button" className="botao botao--secundario" onClick={() => setEditando(true)}><Pencil size={16} aria-hidden="true" /> Editar dados</button>}
       </header>
 
       <div className="colunas">
