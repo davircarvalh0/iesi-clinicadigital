@@ -292,8 +292,8 @@ export type EdicaoPaciente = Pick<PacienteDetalhado, 'telefone' | 'email' | 'nas
 // ---------- Notificação ----------
 
 export type StatusLembrete =
-  | 'programado' | 'enviando' | 'simulado' | 'aceito_provedor' | 'falhou'
-  | 'bloqueado' | 'incerto' | 'cancelado' | 'enviado';
+  | 'programado' | 'enviando' | 'simulado' | 'aceito_provedor' | 'entregue' | 'devolvido'
+  | 'falhou' | 'bloqueado' | 'incerto' | 'cancelado' | 'enviado';
 
 export type ModoEnvio = 'simulado' | 'real';
 export type CanalEnvio = 'log' | 'whatsapp' | 'email';
@@ -307,6 +307,8 @@ export interface Lembrete {
   enviarEm: string;
   antecedenciaMinutos: number | null;
   enviadoEm: string | null;
+  entregueEm?: string | null;
+  devolvidoEm?: string | null;
   modoEnvio: ModoEnvio | null;
   canalEnvio: CanalEnvio | null;
   idExterno: string | null;
@@ -328,10 +330,13 @@ export interface LembreteNoPainel {
   tentativas: number;
   motivoFalha: string | null;
   enviadoEm: string | null;
+  entregueEm?: string | null;
+  devolvidoEm?: string | null;
   modoEnvio: ModoEnvio | null;
   canalEnvio: CanalEnvio | null;
   idExterno: string | null;
   incertoResolvidoEm: string | null;
+  consultaCanceladaEm?: string | null;
   atualizadoEm: string;
 }
 
@@ -372,6 +377,8 @@ export interface Trilha {
     status: StatusLembrete;
     enviarEm: string;
     enviadoEm: string | null;
+    entregueEm?: string | null;
+    devolvidoEm?: string | null;
     tentativas: number;
     motivoFalha: string | null;
     modoEnvio: ModoEnvio | null;
@@ -380,6 +387,7 @@ export interface Trilha {
     inicioConsulta: string;
     idEventoConsulta: string | null;
     incertoResolvidoEm: string | null;
+    consultaCanceladaEm?: string | null;
   };
   tentativas: Tentativa[];
   atividades: { id: string; acao: string; descricao: string; idEvento: string | null; ocorridoEm: string }[];

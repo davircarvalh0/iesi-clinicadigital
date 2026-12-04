@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { esquemaFiltroPainel, listarPainel } from './painel';
 import { listarLembretes } from './servico';
 import { esquemaIdConsulta, trilhaDoLembrete } from './trilha';
-import { resolverEnvioIncerto } from './resolucao';
+import { reenviarLembreteComFalha, resolverEnvioIncerto } from './resolucao';
 import { exigir } from '../http/acesso';
 
 export const rotasLembretes = Router();
@@ -26,4 +26,9 @@ rotasLembretes.get('/:idConsulta/trilha', exigir('lembrete.ver'), async (req, re
 // US-15: POST /lembretes/:idConsulta/resolucao { acao }; solicitante vem da sessão.
 rotasLembretes.post('/:idConsulta/resolucao', exigir('lembrete.resolver'), async (req, res) => {
   res.status(201).json(await resolverEnvioIncerto(esquemaIdConsulta.parse(req.params.idConsulta), { acao: req.body?.acao, solicitante: res.locals.usuario.nome }, new Date(), res.locals.usuario.id));
+});
+
+// Reenvio explícito após falha ou devolução (bounce) pela recepção.
+rotasLembretes.post('/:idConsulta/reenviar', exigir('lembrete.resolver'), async (req, res) => {
+  res.status(201).json(await reenviarLembreteComFalha(esquemaIdConsulta.parse(req.params.idConsulta), res.locals.usuario.nome, new Date(), res.locals.usuario.id));
 });

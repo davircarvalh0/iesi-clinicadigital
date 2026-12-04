@@ -111,7 +111,7 @@ Os modelos são cumulativos: profissional ⊂ recepção ⊂ gerente ⊂ adminis
 | `paciente.registrarAutorizacao` | Cadastro `POST /pacientes/:id/autorizacoes` |
 | `paciente.abrirContaPortal` | Cadastro `POST /usuarios` com perfil `paciente` |
 | `lembrete.ver` | Notificação `GET /lembretes`, `/lembretes/painel`, `/lembretes/:idConsulta/trilha`, `/atividades`, `/envio/configuracao` |
-| `lembrete.resolver` | Notificação `POST /lembretes/:idConsulta/resolucao` |
+| `lembrete.resolver` | Notificação `POST /lembretes/:idConsulta/resolucao` e `POST /lembretes/:idConsulta/reenviar` |
 | `profissional.ver` | Agendamento `GET /profissionais` (próprios: só o próprio cadastro), `GET /profissionais/:id`, `GET /profissionais/:id/disponibilidade` |
 | `profissional.gerenciar` | Agendamento `POST /profissionais`, `PATCH /profissionais/:id`, `PATCH /profissionais/:id/status` |
 | `profissional.definirDisponibilidade` | Agendamento `PUT /profissionais/:id/disponibilidade` |

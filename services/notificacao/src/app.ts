@@ -9,6 +9,7 @@ import { exigir, somenteAdministradorEmTeste } from './http/acesso';
 import { tratarErros } from './http/erros';
 import { rotasLembretes } from './lembretes/rotas';
 import { rotasOperacao } from './reprocessamento/rotas';
+import { rotasWebhookResend } from './webhooks/resend';
 
 export function criarApp(identificar: (authorization: string | undefined) => IdentidadeAcesso | null | Promise<IdentidadeAcesso | null> = verificarSessaoRemota) {
   const app = express();
@@ -20,6 +21,8 @@ export function criarApp(identificar: (authorization: string | undefined) => Ide
   });
   // US-30: chamado pela Meta, sem login; protegido pela assinatura (confirmacoes/rotas.ts).
   app.use('/whatsapp', rotasWebhookWhatsapp);
+  // Webhook do Resend (entrega e devolução de e-mail), sem login; protegido por assinatura Svix.
+  app.use('/resend', rotasWebhookResend);
   app.use(async (req, res, next) => {
     res.set('Cache-Control', 'no-store');
     let usuario: IdentidadeAcesso | null;

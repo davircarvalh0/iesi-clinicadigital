@@ -126,6 +126,8 @@ export const notificacao = {
   trilha: (idConsulta: string, sinal?: AbortSignal) => chamar<Trilha>(`/api/notificacao/lembretes/${id(idConsulta)}/trilha`, { sinal }),
   resolver: (idConsulta: string, acao: 'reenviar' | 'manter_sem_reenvio') =>
     chamar<unknown>(`/api/notificacao/lembretes/${id(idConsulta)}/resolucao`, { metodo: 'POST', corpo: { acao } }),
+  reenviar: (idConsulta: string) =>
+    chamar<unknown>(`/api/notificacao/lembretes/${id(idConsulta)}/reenviar`, { metodo: 'POST', corpo: {} }),
   configuracaoEnvio: (sinal?: AbortSignal) => chamar<ConfiguracaoEnvio>('/api/notificacao/envio/configuracao', { sinal }),
   autorizacoes: (idPaciente: string, sinal?: AbortSignal) =>
     chamar<{ autorizacoes: { canal: string; situacao: string; versao: number }[] }>(`/api/notificacao/autorizacoes/${id(idPaciente)}`, { sinal }),

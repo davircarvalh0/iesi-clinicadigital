@@ -89,6 +89,9 @@ async function salvarProgramacao(
     tentativas: 0,
     motivoFalha: expirado ? MOTIVO_CONSULTA_INICIADA : null,
     enviadoEm: null,
+    entregueEm: null,
+    devolvidoEm: null,
+    cicloReenvio: 0,
     modoEnvio: null,
     canalEnvio: null,
     idExterno: null,
@@ -122,7 +125,7 @@ export function reprogramar(tx: Prisma.TransactionClient, payload: PayloadConsul
 }
 
 /** Situações em que o canal já foi chamado com resultado que o cancelamento não pode apagar. */
-const ENVIO_JA_TENTADO = new Set<Lembrete['status']>(['simulado', 'aceito_provedor', 'enviado', 'incerto']);
+const ENVIO_JA_TENTADO = new Set<Lembrete['status']>(['simulado', 'aceito_provedor', 'entregue', 'enviado', 'incerto']);
 
 export async function cancelar(tx: Prisma.TransactionClient, payload: PayloadConsulta, idEvento: string) {
   const existente = await tx.lembrete.findUnique({ where: { idConsulta: payload.id_consulta } });

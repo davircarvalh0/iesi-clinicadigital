@@ -24,6 +24,7 @@ const ROTAS: { acao: Acao; metodo: string; caminho: string; corpo?: unknown }[] 
   { acao: 'lembrete.ver', metodo: 'GET', caminho: '/atividades' },
   { acao: 'lembrete.ver', metodo: 'GET', caminho: '/envio/configuracao' },
   { acao: 'lembrete.resolver', metodo: 'POST', caminho: `/lembretes/${CONSULTA}/resolucao`, corpo: { acao: 'marcar_enviado' } },
+  { acao: 'lembrete.resolver', metodo: 'POST', caminho: `/lembretes/${CONSULTA}/reenviar`, corpo: {} },
   { acao: 'paciente.ver', metodo: 'GET', caminho: '/autorizacoes/44444444-4444-4444-8444-444444444444' },
   { acao: 'integracao.reprocessarErros', metodo: 'GET', caminho: '/operacao/erros' },
   { acao: 'integracao.reprocessarErros', metodo: 'POST', caminho: '/operacao/erros/evento-1/reprocessar' },

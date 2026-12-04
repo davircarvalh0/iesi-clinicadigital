@@ -1,11 +1,13 @@
 import { keepPreviousData } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useLeitura } from '../../app/leitura';
+import { podeNaEquipe } from '../../app/permissoes';
+import { useUsuario } from '../../app/sessao';
 import { notificacao, type FiltroPainel } from '../../api/servicos';
 import type { ConfiguracaoEnvio, LembreteNoPainel, StatusLembrete } from '../../api/tipos';
 import { dataHora, hoje, hora, nomeDoDia, chaveDia, somarDias } from '../../dominio/datas';
 import { velho } from '../../dominio/frescor';
-import { descreverEnvio, ORDEM_FILTROS, SITUACAO } from '../../dominio/lembretes';
+import { acaoDoLembrete, descreverEnvio, ORDEM_FILTROS, SITUACAO } from '../../dominio/lembretes';
 import { Atualizacao, Aviso, CabecalhoTela, Carregando, Selo, Vazio } from '../../ui/componentes';
 import { GavetaTrilha } from './GavetaTrilha';
 import { useQuery } from '@tanstack/react-query';
@@ -22,6 +24,7 @@ export function intervalo(periodo: Periodo, dia = hoje()): { de?: string; ate?: 
 }
 
 export function TelaLembretes() {
+  const podeResolver = podeNaEquipe(useUsuario(), 'lembrete.resolver');
   const [periodo, setPeriodo] = useState<Periodo>('proximos');
   const [situacoes, setSituacoes] = useState<StatusLembrete[]>([]);
   const [pagina, setPagina] = useState(1);
@@ -91,8 +94,12 @@ export function TelaLembretes() {
               <tr><th scope="col">Consulta</th><th scope="col">Paciente</th><th scope="col">Situação</th><th scope="col">Envio</th><th scope="col"><span className="sr">Ações</span></th></tr>
             </thead>
             <tbody>
-              {dados.itens.map((l) => (
-                <tr key={l.id} className={l.status === 'incerto' && !l.incertoResolvidoEm ? 'tabela__linha--atencao' : ''}>
+              {dados.itens.map((l) => {
+                const acaoDisponivel = acaoDoLembrete(l.status, l.incertoResolvidoEm, l.consultaCanceladaEm);
+                const acao = podeResolver ? acaoDisponivel : 'ver_trilha';
+                const precisaAtencao = acaoDisponivel !== 'ver_trilha';
+                return (
+                <tr key={l.id} className={precisaAtencao ? 'tabela__linha--atencao' : ''}>
                   <td className="tabela__quando"><strong>{hora(l.inicioConsulta)}</strong><span>{nomeDoDia(chaveDia(l.inicioConsulta))}</span></td>
                   <td><span className="tabela__principal">{l.pacienteNome}</span><span className="tabela__secundario">{l.profissional}, {l.especialidade.toLowerCase()}</span></td>
                   <td>
@@ -101,12 +108,13 @@ export function TelaLembretes() {
                   </td>
                   <td className="tabela__envio"><DescricaoEnvio l={l} /></td>
                   <td className="tabela__acao">
-                    <button type="button" className={`botao ${l.status === 'incerto' && !l.incertoResolvidoEm ? 'botao--primario' : 'botao--quieto'}`} onClick={() => setAberto(l)}>
-                      {l.status === 'incerto' && !l.incertoResolvidoEm ? 'Decidir' : 'Ver trilha'}
+                    <button type="button" className={`botao ${precisaAtencao ? 'botao--primario' : 'botao--quieto'}`} onClick={() => setAberto(l)}>
+                      {acao === 'decidir' ? 'Decidir' : acao === 'resolver_falha' ? 'Resolver falha' : 'Ver trilha'}
                     </button>
                   </td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -128,9 +136,18 @@ function DescricaoEnvio({ l }: { l: LembreteNoPainel }) {
   const modo = descreverEnvio(l.modoEnvio, l.canalEnvio);
   if (l.status === 'programado' || l.status === 'bloqueado') return <span>Previsto para {dataHora(l.enviarEm)}</span>;
   if (l.status === 'cancelado') return <span className="nota">Não será enviado</span>;
+  const resumoData = l.status === 'entregue' && l.entregueEm
+    ? `Entregue ${dataHora(l.entregueEm)}`
+    : l.status === 'devolvido' && l.devolvidoEm
+      ? `Devolvido ${dataHora(l.devolvidoEm)}`
+      : l.status === 'aceito_provedor' && l.enviadoEm
+        ? `Aceito ${dataHora(l.enviadoEm)}`
+        : l.enviadoEm
+          ? `Concluído ${dataHora(l.enviadoEm)}`
+          : `Previsto para ${dataHora(l.enviarEm)}`;
   return (
     <span>
-      {l.enviadoEm ? `Concluído ${dataHora(l.enviadoEm)}` : `Previsto para ${dataHora(l.enviarEm)}`}
+      {resumoData}
       {(modo || l.tentativas > 0) && <span className="tabela__secundario">{[modo, l.tentativas ? `${l.tentativas} tentativa${l.tentativas > 1 ? 's' : ''}` : null].filter(Boolean).join(', ')}</span>}
     </span>
   );
