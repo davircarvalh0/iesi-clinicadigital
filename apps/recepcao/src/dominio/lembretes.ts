@@ -1,6 +1,7 @@
 import type { Consulta, Lembrete, ModoEnvio, CanalEnvio, ResultadoTentativa, StatusLembrete } from '../api/tipos';
 
-export type Tom = 'neutro' | 'info' | 'ok' | 'alerta' | 'perigo' | 'marca';
+/** Família de cor da situação (identidade visual). 'bloqueado' é erro só em contorno: pede decisão humana. */
+export type Tom = 'neutro' | 'info' | 'ok' | 'alerta' | 'perigo' | 'bloqueado' | 'marca';
 
 /** Nome de cada situação do lembrete, do ponto de vista de quem está na recepção. */
 export const SITUACAO: Record<StatusLembrete, { nome: string; filtro: string; tom: Tom; descricao: string }> = {
@@ -9,7 +10,7 @@ export const SITUACAO: Record<StatusLembrete, { nome: string; filtro: string; to
   simulado: { nome: 'Envio simulado', filtro: 'Simulados', tom: 'neutro', descricao: 'Registrado só no log. Nenhuma mensagem saiu da clínica.' },
   aceito_provedor: { nome: 'Aceito pelo provedor', filtro: 'Aceitos pelo provedor', tom: 'ok', descricao: 'O provedor aceitou a mensagem. A entrega ainda não foi confirmada.' },
   falhou: { nome: 'Falhou', filtro: 'Falharam', tom: 'perigo', descricao: 'As tentativas acabaram ou a consulta já começou.' },
-  bloqueado: { nome: 'Bloqueado', filtro: 'Bloqueados', tom: 'alerta', descricao: 'Não há autorização de contato neste canal.' },
+  bloqueado: { nome: 'Bloqueado', filtro: 'Bloqueados', tom: 'bloqueado', descricao: 'Não há autorização de contato neste canal.' },
   incerto: { nome: 'Sem confirmação', filtro: 'Sem confirmação', tom: 'alerta', descricao: 'O pedido pode ter chegado ao provedor. A recepção decide se reenvia.' },
   cancelado: { nome: 'Cancelado', filtro: 'Cancelados', tom: 'neutro', descricao: 'A consulta foi cancelada antes do envio.' },
   enviado: { nome: 'Enviado (sem classificação)', filtro: 'Sem classificação', tom: 'neutro', descricao: 'Registro antigo, anterior à distinção entre simulado e real.' },

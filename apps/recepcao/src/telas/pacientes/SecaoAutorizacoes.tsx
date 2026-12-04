@@ -4,7 +4,7 @@ import { motivo, statusDe, tipoDaFalha } from '../../api/cliente';
 import { cadastro, notificacao } from '../../api/servicos';
 import type { Autorizacao, Canal, OrigemAutorizacao, PacienteDetalhado } from '../../api/tipos';
 import { dataHora } from '../../dominio/datas';
-import { Aviso, Campo, Confirmacao, Selo } from '../../ui/componentes';
+import { Aviso, Campo, Confirmacao } from '../../ui/componentes';
 import { CANAIS, NOME_CANAL, NOME_ORIGEM } from './canais';
 
 type Pedido = { canal: Canal; situacao: 'autorizado' | 'revogado' };
@@ -23,10 +23,10 @@ export function SecaoAutorizacoes({ paciente: p, aoRegistrar }: { paciente: Paci
 
   return (
     <section className="bloco" aria-labelledby="titulo-autorizacoes">
-      <header className="bloco__topo">
-        <h2 id="titulo-autorizacoes" className="bloco__titulo">Autorização de contato</h2>
+      <header className="bloco__cabeca">
+        <h2 id="titulo-autorizacoes" className="bloco__titulo">Autorizações</h2>
+        <p className="bloco__meta">Os lembretes só são enviados por canais que o paciente autorizou. Sem registro conta como não autorizado.</p>
       </header>
-      <p className="nota">Os lembretes só são enviados por canais que o paciente autorizou. Sem registro conta como não autorizado.</p>
       {configuracao.data && porCanal(canalLembrete).situacao !== 'autorizado' && (
         <Aviso tom="alerta">Os lembretes deste paciente precisam de autorização para {NOME_CANAL[canalLembrete]}.</Aviso>
       )}
@@ -41,23 +41,23 @@ export function SecaoAutorizacoes({ paciente: p, aoRegistrar }: { paciente: Paci
             <li key={canal} className="autorizacao">
               <div className="autorizacao__canal">
                 <span className="autorizacao__nome">{NOME_CANAL[canal]}</span>
-                {a.situacao === 'autorizado' && <Selo tom="ok">Autorizado</Selo>}
-                {a.situacao === 'revogado' && <Selo tom="perigo">Revogado</Selo>}
-                {a.situacao === 'sem_registro' && <Selo>Sem autorização</Selo>}
+                <p className="autorizacao__detalhe">
+                  {a.situacao === 'revogado' ? 'Revogado. ' : a.situacao === 'sem_registro' ? 'Sem autorização. ' : ''}
+                  {a.registradoEm && a.origem ? `Registrado ${NOME_ORIGEM[a.origem]} em ${dataHora(a.registradoEm)}.` : 'Nenhum registro.'}
+                  {' '}
+                  {a.versao > 0 && (copia.isError
+                    ? <span className="nota">Não foi possível conferir com a Notificação.</span>
+                    : copia.data && (sincronizado
+                      ? <span className="nota">A Notificação já usa este registro.</span>
+                      : <span className="autorizacao__pendente">A Notificação ainda não recebeu este registro.</span>))}
+                </p>
               </div>
-              <p className="autorizacao__detalhe">
-                {a.registradoEm && a.origem ? `Registrado ${NOME_ORIGEM[a.origem]} em ${dataHora(a.registradoEm)}.` : 'Nenhum registro.'}
-                {' '}
-                {a.versao > 0 && (copia.isError
-                  ? <span className="nota">Não foi possível conferir com a Notificação.</span>
-                  : copia.data && (sincronizado
-                    ? <span className="nota">A Notificação já usa este registro.</span>
-                    : <span className="autorizacao__pendente">A Notificação ainda não recebeu este registro.</span>))}
-              </p>
-              <div className="autorizacao__acoes">
-                {a.situacao !== 'autorizado' && <button type="button" className="botao botao--secundario" onClick={() => { setAviso(null); setPedido({ canal, situacao: 'autorizado' }); }}>Registrar autorização</button>}
-                {a.situacao === 'autorizado' && <button type="button" className="botao botao--quieto botao--texto-perigo" onClick={() => { setAviso(null); setPedido({ canal, situacao: 'revogado' }); }}>Revogar</button>}
-              </div>
+              <button type="button" role="switch" aria-checked={a.situacao === 'autorizado'}
+                aria-label={`${NOME_CANAL[canal]}: ${a.situacao === 'autorizado' ? 'autorizado. Revogar' : 'não autorizado. Registrar autorização'}`}
+                className={`chave ${a.situacao === 'autorizado' ? 'chave--ligada' : ''}`}
+                onClick={() => { setAviso(null); setPedido({ canal, situacao: a.situacao === 'autorizado' ? 'revogado' : 'autorizado' }); }}>
+                <span className="chave__bola" aria-hidden="true" />
+              </button>
             </li>
           );
         })}

@@ -74,3 +74,64 @@ export function juntarOcorrencias(eventos: EventoPublicado[], atividades: Ativid
 }
 
 export const nomeAtividade = (acao: string) => ATIVIDADE[acao]?.titulo ?? acao;
+
+/** Uma etapa de um evento no painel: o que cada serviço fez com ele. */
+export interface PassoEvento {
+  chave: string;
+  titulo: string;
+  detalhe: string | null;
+  selo: string;
+  tom: Tom;
+  em: string;
+}
+
+/** Um evento do painel, com as etapas que o Agendamento e a Notificação registraram para ele. */
+export interface GrupoEvento {
+  chave: string;
+  tipo: string;
+  idEvento: string | null;
+  sobre: string | null;
+  em: string;
+  passos: PassoEvento[];
+  problema: boolean;
+}
+
+const COM_PROBLEMA: Tom[] = ['perigo', 'alerta', 'bloqueado'];
+
+/**
+ * Agrupa por identificador do evento: a publicação do Agendamento (e reenvios duplicados) seguida do
+ * que a Notificação fez. Atividades sem identificador (ex.: consumo pausado) viram um grupo próprio.
+ */
+export function agruparPorEvento(eventos: EventoPublicado[], atividades: Atividade[], limite = 30): GrupoEvento[] {
+  const grupos = new Map<string, GrupoEvento>();
+  const ordenados = [...eventos].sort((a, b) => (a.publicadoEm ?? a.criadoEm).localeCompare(b.publicadoEm ?? b.criadoEm));
+  for (const e of ordenados) {
+    const em = e.publicadoEm ?? e.criadoEm;
+    const g = grupos.get(e.idEvento) ?? {
+      chave: `g-${e.idEvento}`, tipo: e.tipo, idEvento: e.idEvento, sobre: `${e.pacienteNome} · ${dataHora(e.inicio)}`, em, passos: [], problema: false,
+    };
+    g.passos.push(e.publicadoEm
+      ? { chave: `e-${e.id}`, titulo: e.duplicado ? 'Agendamento reenviou o evento' : 'Agendamento publicou o evento', detalhe: null, selo: e.duplicado ? 'Duplicado' : 'Publicado', tom: e.duplicado ? 'marca' : 'ok', em }
+      : { chave: `e-${e.id}`, titulo: 'Agendamento gravou o evento', detalhe: 'Aguardando o broker', selo: 'Pendente', tom: 'alerta', em });
+    if (em > g.em) g.em = em;
+    grupos.set(e.idEvento, g);
+  }
+  const avulsos: GrupoEvento[] = [];
+  for (const a of [...atividades].sort((x, y) => x.ocorridoEm.localeCompare(y.ocorridoEm))) {
+    const info = ATIVIDADE[a.acao] ?? { titulo: a.acao, tom: 'neutro' as Tom };
+    const passo: PassoEvento = { chave: `a-${a.id}`, titulo: 'Notificação recebeu', detalhe: a.descricao, selo: info.titulo, tom: info.tom, em: a.ocorridoEm };
+    const g = a.idEvento ? grupos.get(a.idEvento) : undefined;
+    if (g) {
+      g.passos.push(passo);
+      if (a.ocorridoEm > g.em) g.em = a.ocorridoEm;
+    } else {
+      avulsos.push({ chave: `g-${a.id}`, tipo: a.acao, idEvento: a.idEvento, sobre: null, em: a.ocorridoEm, passos: [{ ...passo, titulo: 'Notificação' }], problema: false });
+    }
+  }
+  const todos = [...grupos.values(), ...avulsos];
+  for (const g of todos) {
+    const ultimo = g.passos[g.passos.length - 1];
+    g.problema = COM_PROBLEMA.includes(ultimo.tom);
+  }
+  return todos.sort((a, b) => b.em.localeCompare(a.em)).slice(0, limite);
+}

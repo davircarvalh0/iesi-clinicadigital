@@ -13,10 +13,10 @@ export const VISOES: { id: Visao; nome: string }[] = [
 
 export const SITUACOES_CONSULTA: StatusConsulta[] = ['agendada', 'confirmada', 'concluida', 'falta', 'cancelada'];
 export const NOME_SITUACAO: Record<StatusConsulta, { nome: string; filtro: string; tom: Tom }> = {
-  agendada: { nome: 'Agendada', filtro: 'Agendadas', tom: 'neutro' },
-  confirmada: { nome: 'Confirmada', filtro: 'Confirmadas', tom: 'info' },
-  concluida: { nome: 'Concluída', filtro: 'Concluídas', tom: 'ok' },
-  falta: { nome: 'Faltou', filtro: 'Faltas', tom: 'perigo' },
+  agendada: { nome: 'Agendada', filtro: 'Agendadas', tom: 'info' },
+  confirmada: { nome: 'Confirmada', filtro: 'Confirmadas', tom: 'ok' },
+  concluida: { nome: 'Concluída', filtro: 'Concluídas', tom: 'neutro' },
+  falta: { nome: 'Faltou', filtro: 'Faltas', tom: 'alerta' },
   cancelada: { nome: 'Cancelada', filtro: 'Canceladas', tom: 'perigo' },
 };
 
@@ -104,8 +104,8 @@ export const GRUPOS_TURNO: { id: GrupoTurno; nome: string; descricao: string; to
   { id: 'naRecepcao', nome: 'Na recepção', descricao: 'Fizeram check-in e aguardam o atendimento ser registrado.', tom: 'ok' },
   { id: 'aConfirmar', nome: 'A confirmar', descricao: 'Próximas que o paciente ainda não confirmou.', tom: 'alerta' },
   { id: 'naoChegaram', nome: 'Não chegaram', descricao: 'Já começaram e o paciente não fez check-in.', tom: 'info' },
-  { id: 'canceladas', nome: 'Cancelamentos', descricao: 'Canceladas neste turno.', tom: 'neutro' },
-  { id: 'faltas', nome: 'Faltas', descricao: 'Pacientes que não vieram.', tom: 'perigo' },
+  { id: 'canceladas', nome: 'Cancelamentos', descricao: 'Canceladas neste turno.', tom: 'perigo' },
+  { id: 'faltas', nome: 'Faltas', descricao: 'Pacientes que não vieram.', tom: 'alerta' },
 ];
 
 /**

@@ -8,7 +8,7 @@ import { dataHora, hora, horaSeg } from '../../dominio/datas';
 import { telefone } from '../../dominio/documentos';
 import { desconhecido, velho, type Frescor } from '../../dominio/frescor';
 import { antecedenciaDeDemonstracao, pendenciaDe, SITUACAO, TEXTO_PENDENCIA } from '../../dominio/lembretes';
-import { Confirmacao, Selo } from '../../ui/componentes';
+import { Avatar, Confirmacao, MenuAcoes, Selo, type ItemMenu } from '../../ui/componentes';
 import type { EstadoCancelamento } from './cancelamentos';
 import { consultaAtiva, type EstadoSituacao, type NovaSituacao } from './situacao';
 
@@ -35,27 +35,40 @@ export function CartaoConsulta({ consulta: c, lembrete, frescorLembretes, cancel
   const travado = cancelamento?.fase === 'enviando' || cancelamento?.fase === 'incerto'
     || situacao?.fase === 'enviando' || situacao?.fase === 'incerto' || chegada?.fase === 'enviando';
 
+  const ocupado = (texto: string, normal: string) => (chegada?.fase === 'enviando' ? texto : normal);
+  // Uma ação à mostra, na ordem do balcão; as demais vão para o menu ⋯.
+  const principal = !ativa ? null
+    : podeFazerCheckin(c) ? { texto: ocupado('Registrando…', 'Chegou'), icone: <DoorOpen size={16} aria-hidden="true" />, acao: () => aoRegistrarChegada(true) }
+    : c.status === 'agendada' && !jaComecou && !c.chegadaEm ? { texto: 'Confirmar', icone: <Check size={16} aria-hidden="true" />, acao: () => aoMudarSituacao('confirmada') }
+    : jaComecou ? { texto: 'Concluída', icone: <Check size={16} aria-hidden="true" />, acao: () => setConfirmando('concluida') }
+    : null;
+  const itens: ItemMenu[] = !ativa ? [] : [
+    { texto: 'Remarcar', icone: <CalendarClock size={16} aria-hidden="true" />, aoEscolher: aoRemarcar, desabilitado: travado },
+    ...(c.chegadaEm ? [{ texto: 'Desfazer chegada', icone: <Undo2 size={16} aria-hidden="true" />, aoEscolher: () => aoRegistrarChegada(false), desabilitado: travado }] : []),
+    ...(c.status === 'agendada' && !jaComecou && !c.chegadaEm && principal?.texto !== 'Confirmar'
+      ? [{ texto: 'Confirmar', icone: <Check size={16} aria-hidden="true" />, aoEscolher: () => aoMudarSituacao('confirmada'), desabilitado: travado }] : []),
+    ...(jaComecou && principal?.texto !== 'Concluída'
+      ? [{ texto: 'Concluída', icone: <Check size={16} aria-hidden="true" />, aoEscolher: () => setConfirmando('concluida'), desabilitado: travado }] : []),
+    ...(jaComecou && !c.chegadaEm ? [{ texto: 'Faltou', icone: <X size={16} aria-hidden="true" />, aoEscolher: () => setConfirmando('falta'), perigo: true, desabilitado: travado }] : []),
+    { texto: cancelamento?.fase === 'enviando' ? 'Cancelando…' : 'Cancelar consulta', icone: <X size={16} aria-hidden="true" />, aoEscolher: () => setConfirmando('cancelar'), perigo: true, desabilitado: travado },
+  ];
+
   return (
     <li className={`horario ${cancelada ? 'horario--cancelado' : ''}`} aria-busy={cancelamento?.fase === 'enviando' || situacao?.fase === 'enviando'}>
       <div className="horario__tempo">
         <time className="horario__hora" dateTime={c.inicio}>{hora(c.inicio)}</time>
         <span className="horario__duracao" title={`Até ${hora(fimDaConsulta(c))}`}>{textoDuracao(c.duracaoMinutos ?? 30)}</span>
       </div>
+      <Avatar nome={c.pacienteNome} />
       <article className="consulta">
         <div className="consulta__principal">
           <h3 className="consulta__paciente">
             {c.idPaciente ? <Link to={`/pacientes/${c.idPaciente}`}>{c.pacienteNome}</Link> : c.pacienteNome}
           </h3>
           <p className="consulta__detalhes">
-            {c.profissional}, {c.especialidade.toLowerCase()} <span className="consulta__fone">{telefone(c.pacienteTelefone)}</span>
+            {c.profissional} · {c.especialidade} <span className="sr">, telefone {telefone(c.pacienteTelefone)}</span>
           </p>
           <div className="consulta__selos">
-            {cancelada && <Selo tom="perigo">Cancelada</Selo>}
-            {c.status === 'agendada' && <Selo>Agendada</Selo>}
-            {c.status === 'confirmada' && <Selo tom="info">Confirmada</Selo>}
-            {c.chegadaEm && ativa && <Selo tom="ok"><DoorOpen size={13} aria-hidden="true" /> Chegou às {hora(c.chegadaEm)}</Selo>}
-            {c.status === 'concluida' && <Selo tom="ok">Concluída</Selo>}
-            {c.status === 'falta' && <Selo tom="perigo">Faltou</Selo>}
             <SeloLembrete lembrete={lembrete} frescor={frescorLembretes} cancelada={cancelada} />
             {pendencia && <Selo tom="alerta"><Clock size={13} aria-hidden="true" /> Sincronização pendente</Selo>}
             {c.vinculoPacientePendente && <Selo tom="alerta" titulo="O Cadastro ainda não vinculou esta consulta a um paciente"><Link2Off size={13} aria-hidden="true" /> Vínculo com o Cadastro pendente</Selo>}
@@ -74,43 +87,23 @@ export function CartaoConsulta({ consulta: c, lembrete, frescorLembretes, cancel
           {chegada?.fase === 'erro' && <p className="consulta__resultado consulta__resultado--erro" role="alert">{chegada.mensagem}</p>}
         </div>
 
-        {ativa && (
-          <div className="consulta__acoes">
-            <button type="button" className="botao botao--quieto" onClick={aoRemarcar} disabled={travado}>
-              <CalendarClock size={16} aria-hidden="true" /> Remarcar
+        <div className="consulta__situacao">
+          {cancelada && <Selo tom="perigo">Cancelada</Selo>}
+          {c.status === 'agendada' && !c.chegadaEm && <Selo tom="info">Agendada</Selo>}
+          {c.chegadaEm && ativa && <Selo tom="ok" titulo={`Chegou às ${hora(c.chegadaEm)}`}>Chegou {hora(c.chegadaEm)}</Selo>}
+          {c.status === 'confirmada' && !c.chegadaEm && <Selo tom="ok">Confirmada</Selo>}
+          {c.status === 'concluida' && <Selo>Concluída</Selo>}
+          {c.status === 'falta' && <Selo tom="alerta">Faltou</Selo>}
+        </div>
+
+        <div className="consulta__acoes">
+          {principal && (
+            <button type="button" className="botao botao--secundario botao--pequeno" onClick={principal.acao} disabled={travado}>
+              {principal.icone} {principal.texto}
             </button>
-            {podeFazerCheckin(c) && (
-              <button type="button" className="botao botao--quieto" onClick={() => aoRegistrarChegada(true)} disabled={travado}>
-                <DoorOpen size={16} aria-hidden="true" /> {chegada?.fase === 'enviando' ? 'Registrando…' : 'Chegou'}
-              </button>
-            )}
-            {c.chegadaEm && (
-              <button type="button" className="botao botao--quieto" onClick={() => aoRegistrarChegada(false)} disabled={travado} title="Desfazer o check-in">
-                <Undo2 size={16} aria-hidden="true" /> Desfazer chegada
-              </button>
-            )}
-            {c.status === 'agendada' && !jaComecou && !c.chegadaEm && (
-              <button type="button" className="botao botao--quieto" onClick={() => aoMudarSituacao('confirmada')} disabled={travado}>
-                <Check size={16} aria-hidden="true" /> Confirmar
-              </button>
-            )}
-            {jaComecou && (
-              <>
-                <button type="button" className="botao botao--quieto" onClick={() => setConfirmando('concluida')} disabled={travado}>
-                  <Check size={16} aria-hidden="true" /> Concluída
-                </button>
-                {!c.chegadaEm && (
-                  <button type="button" className="botao botao--quieto botao--texto-perigo" onClick={() => setConfirmando('falta')} disabled={travado}>
-                    <X size={16} aria-hidden="true" /> Faltou
-                  </button>
-                )}
-              </>
-            )}
-            <button type="button" className="botao botao--quieto botao--texto-perigo" onClick={() => setConfirmando('cancelar')} disabled={travado}>
-              <X size={16} aria-hidden="true" /> {cancelamento?.fase === 'enviando' ? 'Cancelando…' : 'Cancelar'}
-            </button>
-          </div>
-        )}
+          )}
+          {ativa && <MenuAcoes rotulo={`Mais ações para ${c.pacienteNome}`} itens={itens} />}
+        </div>
       </article>
 
       {confirmando === 'cancelar' && (

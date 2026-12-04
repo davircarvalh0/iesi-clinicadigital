@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { CheckCircle2, ListPlus, Search } from 'lucide-react';
+import { ListPlus, Search } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { motivo, tipoDaFalha } from '../../api/cliente';
 import { agendamento, cadastro } from '../../api/servicos';
@@ -7,7 +7,7 @@ import type { Consulta, PacienteDetalhado, PedidoEspera } from '../../api/tipos'
 import { dataCurta, hoje, momentoRecife } from '../../dominio/datas';
 import { cpfCompleto, mascararCpfDigitado, mascararTelefoneDigitado, soDigitos, telefone } from '../../dominio/documentos';
 import { pedidoCompativel as pedidoAceita } from '../../dominio/agenda';
-import { Aviso, Campo, Sobreposicao } from '../../ui/componentes';
+import { Aviso, Campo, erroTelefone, PacienteEncontrado, Sobreposicao } from '../../ui/componentes';
 
 type PacienteEncontrado = Pick<PacienteDetalhado, 'id' | 'cpf' | 'nome' | 'telefone'>;
 type Busca =
@@ -99,6 +99,14 @@ export function GavetaNovaConsulta({ diaSugerido, sugestao, aoFechar, aoAgendar,
   const digitarDados = busca.estado === 'novo' || (busca.estado === 'indisponivel' && busca.manual);
   const pronto = !!escolhido && (encontrado !== null || (digitarDados && nome.trim().length >= 3 && soDigitos(fone).length >= 10));
 
+  const falta = !cpfCompleto(cpf) && !daFila ? 'Digite o CPF do paciente.'
+    : busca.estado === 'buscando' ? 'Procurando o CPF no Cadastro…'
+    : busca.estado === 'indisponivel' && !busca.manual ? 'O Cadastro não respondeu: busque de novo ou digite os dados.'
+    : digitarDados && nome.trim().length < 3 ? 'Falta o nome do paciente.'
+    : digitarDados && soDigitos(fone).length < 10 ? 'Falta o telefone do paciente.'
+    : !escolhido ? 'Escolha o profissional.'
+    : null;
+
   const agendar = useMutation({
     mutationFn: () => agendamento.agendar({
       idPaciente: encontrado?.id,
@@ -127,8 +135,8 @@ export function GavetaNovaConsulta({ diaSugerido, sugestao, aoFechar, aoAgendar,
   };
 
   return (
-    <Sobreposicao lado titulo="Nova consulta" aoFechar={aoFechar} rodape={<>
-      <button type="button" className="botao botao--quieto" onClick={aoFechar}>Voltar</button>
+    <Sobreposicao lado titulo="Nova consulta" subtitulo="Busque pelo CPF: quem já é paciente não precisa digitar de novo." aoFechar={aoFechar} notaRodape={pronto ? null : falta} rodape={<>
+      <button type="button" className="botao botao--secundario" onClick={aoFechar}>Voltar</button>
       <button type="submit" form="nova-consulta" className="botao botao--primario" disabled={!pronto || agendar.isPending}>
         {agendar.isPending ? 'Agendando…' : 'Agendar consulta'}
       </button>
@@ -154,7 +162,7 @@ export function GavetaNovaConsulta({ diaSugerido, sugestao, aoFechar, aoAgendar,
                       {x.observacao && <> · {x.observacao}</>}
                     </p>
                   </div>
-                  <button type="button" className="botao botao--secundario" onClick={() => usarDaFila(x)}>Usar</button>
+                  <button type="button" className="botao botao--secundario botao--pequeno" onClick={() => usarDaFila(x)}>Usar</button>
                 </li>
               ))}
             </ul>
@@ -176,16 +184,11 @@ export function GavetaNovaConsulta({ diaSugerido, sugestao, aoFechar, aoAgendar,
           <div role="status" className="busca-cpf__resultado">
             {busca.estado === 'buscando' && <p className="nota">Procurando no Cadastro…</p>}
             {encontrado && (
-              <div className="paciente-encontrado">
-                <CheckCircle2 size={20} aria-hidden="true" />
-                <div>
-                  <p className="paciente-encontrado__nome">{encontrado.nome}</p>
-                  <p className="paciente-encontrado__fone">{telefone(encontrado.telefone)}</p>
-                  <p className="nota">Já é paciente. A consulta será ligada a este cadastro, sem digitar de novo.</p>
-                </div>
-              </div>
+              <PacienteEncontrado nome={encontrado.nome} telefone={telefone(encontrado.telefone)}>
+                A consulta será ligada a este cadastro, sem digitar de novo.
+              </PacienteEncontrado>
             )}
-            {busca.estado === 'novo' && <p className="nota">CPF ainda não cadastrado. Preencha nome e telefone: o cadastro é criado junto com a consulta.</p>}
+            {busca.estado === 'novo' && <Aviso tom="info"><strong>Paciente novo.</strong> Preencha nome e telefone: o cadastro é criado junto com a consulta.</Aviso>}
             {busca.estado === 'indisponivel' && (
               <Aviso tom="alerta" acao={!busca.manual && (
                 <button type="button" className="botao botao--secundario" onClick={() => setBusca({ estado: 'indisponivel', manual: true })}>Digitar os dados</button>
@@ -200,7 +203,7 @@ export function GavetaNovaConsulta({ diaSugerido, sugestao, aoFechar, aoAgendar,
               <Campo rotulo="Nome completo">
                 <input value={nome} onChange={(e) => setNome(e.target.value)} autoComplete="off" required />
               </Campo>
-              <Campo rotulo="Telefone (WhatsApp)">
+              <Campo rotulo="Telefone (WhatsApp)" erro={erroTelefone(fone)}>
                 <input inputMode="tel" placeholder="(81) 90000-0000" value={fone} onChange={(e) => setFone(mascararTelefoneDigitado(e.target.value))} required />
               </Campo>
             </div>

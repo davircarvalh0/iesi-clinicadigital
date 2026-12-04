@@ -1,22 +1,30 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CalendarSearch, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
-import { Link } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { motivo } from '../../api/cliente';
 import { agendamento } from '../../api/servicos';
 import type { PedidoEspera, Profissional } from '../../api/tipos';
 import { useLeitura } from '../../app/leitura';
 import { escreverEstadoAgenda } from '../../dominio/agenda';
-import { chaveDia, dataCurta, hoje, relativo } from '../../dominio/datas';
+import { chaveDia, dataCurta, dataHora, hoje, hora } from '../../dominio/datas';
 import { telefone } from '../../dominio/documentos';
-import { Atualizacao, Aviso, CabecalhoTela, Carregando, Confirmacao, Vazio } from '../../ui/componentes';
+import { Atualizacao, Avatar, Aviso, CabecalhoTela, Carregando, Confirmacao, MenuAcoes, Vazio } from '../../ui/componentes';
 import { GavetaIncluirNaFila } from './GavetaIncluirNaFila';
 
 const curta = (dia: string) => dataCurta(`${dia}T12:00:00-03:00`);
 
+/** "Na fila há 3 dias" / "Entrou hoje às 10:32". */
+function naFilaHa(criadoEm: string): string {
+  const dias = Math.round((Date.parse(`${hoje()}T12:00:00-03:00`) - Date.parse(`${chaveDia(criadoEm)}T12:00:00-03:00`)) / 86_400_000);
+  if (dias <= 0) return `Entrou hoje às ${hora(criadoEm)}`;
+  return `Na fila há ${dias} dia${dias > 1 ? 's' : ''}`;
+}
+
 /** US-31: pacientes aguardando um horário, do pedido mais antigo para o mais novo. */
 export function TelaFilaEspera() {
   const cliente = useQueryClient();
+  const navegar = useNavigate();
   const fila = useLeitura(['fila-espera'], agendamento.fila, { intervaloMs: 10_000 });
   const profissionais = useQuery({ queryKey: ['profissionais'], queryFn: ({ signal }) => agendamento.profissionais(signal), staleTime: 60_000 });
   const [especialidade, setEspecialidade] = useState('');
@@ -42,14 +50,18 @@ export function TelaFilaEspera() {
       />
 
       <div className="faixa-estado">
-        <label className="filtro-select">
-          <span className="filtro-select__rotulo">Especialidade</span>
-          <select value={especialidade} onChange={(e) => setEspecialidade(e.target.value)}>
-            <option value="">Todas</option>
-            {especialidades.map((e) => <option key={e} value={e}>{e}</option>)}
-          </select>
-        </label>
-        <Atualizacao servico="Agendamento" frescor={fila.frescor} atualizadoEm={fila.atualizadoEm} />
+        <div className="fichas" role="group" aria-label="Especialidade">
+          {[''].concat(especialidades).map((e) => {
+            const qtd = (fila.data ?? []).filter((p) => !e || p.especialidade.localeCompare(e, 'pt-BR', { sensitivity: 'base' }) === 0).length;
+            return (
+              <button key={e || 'todas'} type="button" aria-pressed={especialidade === e}
+                className={`ficha-filtro ficha-filtro--sem-ponto ${especialidade === e ? 'ficha-filtro--ativa' : ''}`} onClick={() => setEspecialidade(e)}>
+                {e || 'Todas'}<span className="ficha-filtro__qtd">{fila.data ? qtd : '…'}</span>
+              </button>
+            );
+          })}
+        </div>
+        <Atualizacao compacto servico="Agendamento" frescor={fila.frescor} atualizadoEm={fila.atualizadoEm} />
       </div>
 
       {fila.frescor === 'carregando' && <Carregando texto="Carregando a fila…" />}
@@ -60,36 +72,32 @@ export function TelaFilaEspera() {
       )}
 
       {lista.length > 0 && (
-        <ol className="horarios">
+        <ol className="pedidos">
           {lista.map((p, posicao) => (
-            <li key={p.id} className="horario">
-              <div className="horario__tempo">
-                <span className="horario__hora">{posicao + 1}º</span>
-                <span className="horario__duracao" title={`Pedido em ${chaveDia(p.criadoEm)}`}>{relativo(p.criadoEm)}</span>
+            <li key={p.id} className="pedido">
+              <span className="pedido__posicao" aria-label={`${posicao + 1}º da fila`}>{posicao + 1}</span>
+              <Avatar nome={p.pacienteNome} />
+              <div className="pedido__quem">
+                <h3 className="pedido__nome">{p.idPaciente ? <Link to={`/pacientes/${p.idPaciente}`}>{p.pacienteNome}</Link> : p.pacienteNome}</h3>
+                <p className="pedido__sub" title={`Pedido em ${dataHora(p.criadoEm)}`}>{naFilaHa(p.criadoEm)} · {telefone(p.pacienteTelefone)}</p>
               </div>
-              <article className="consulta">
-                <div className="consulta__principal">
-                  <h3 className="consulta__paciente">{p.idPaciente ? <Link to={`/pacientes/${p.idPaciente}`}>{p.pacienteNome}</Link> : p.pacienteNome}</h3>
-                  <p className="consulta__detalhes">
-                    {p.especialidade}, {p.profissionalId ? nomeProfissional(p.profissionalId) : 'qualquer profissional'}
-                    <span className="consulta__fone">{telefone(p.pacienteTelefone)}</span>
-                  </p>
-                  <p className="consulta__detalhes">
-                    Aceita de {curta(p.desde)} a {curta(p.ate)}{p.ate < hoje() && <strong className="dia-escolhido__pendencias"> · período encerrado</strong>}
-                  </p>
-                  {p.observacao && <p className="consulta__nota">{p.observacao}</p>}
+              <dl className="pedido__dados">
+                <div><dt>Especialidade</dt><dd>{p.especialidade}</dd></div>
+                <div><dt>Profissional</dt><dd>{nomeProfissional(p.profissionalId)}</dd></div>
+                <div>
+                  <dt>Aceita</dt>
+                  <dd>{p.desde === p.ate ? curta(p.desde) : `${curta(p.desde)} a ${curta(p.ate)}`}{p.ate < hoje() && <strong className="pedido__encerrado"> · período encerrado</strong>}</dd>
                 </div>
-                <div className="consulta__acoes">
-                  <Link className="botao botao--quieto" to={`/agenda?${new URLSearchParams(escreverEstadoAgenda({
+              </dl>
+              <div className="pedido__acoes">
+                {p.observacao && <span className="pedido__obs">{p.observacao}</span>}
+                <MenuAcoes rotulo={`Ações para ${p.pacienteNome}`} itens={[
+                  { texto: 'Ver horários', icone: <CalendarSearch size={16} aria-hidden="true" />, aoEscolher: () => navegar(`/agenda?${new URLSearchParams(escreverEstadoAgenda({
                     visao: 'semana', dia: p.desde > hoje() ? p.desde : hoje(), especialidade: p.especialidade, profissionalId: p.profissionalId ?? '', situacoes: [],
-                  }))}`}>
-                    <CalendarSearch size={16} aria-hidden="true" /> Ver horários
-                  </Link>
-                  <button type="button" className="botao botao--quieto botao--texto-perigo" onClick={() => { remover.reset(); setRemovendo(p); }}>
-                    <Trash2 size={16} aria-hidden="true" /> Remover
-                  </button>
-                </div>
-              </article>
+                  }))}`) },
+                  { texto: 'Remover da fila', icone: <Trash2 size={16} aria-hidden="true" />, perigo: true, aoEscolher: () => { remover.reset(); setRemovendo(p); } },
+                ]} />
+              </div>
             </li>
           ))}
         </ol>

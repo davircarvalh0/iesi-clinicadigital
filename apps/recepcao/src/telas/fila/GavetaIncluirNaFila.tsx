@@ -1,12 +1,12 @@
 import { useMutation } from '@tanstack/react-query';
-import { CheckCircle2, Search } from 'lucide-react';
+import { Search } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { motivo, tipoDaFalha } from '../../api/cliente';
 import { agendamento, cadastro } from '../../api/servicos';
 import type { Profissional } from '../../api/tipos';
 import { hoje, somarDias } from '../../dominio/datas';
 import { cpfCompleto, mascararCpfDigitado, mascararTelefoneDigitado, soDigitos, telefone } from '../../dominio/documentos';
-import { Aviso, Campo, Sobreposicao } from '../../ui/componentes';
+import { Aviso, Campo, erroTelefone, PacienteEncontrado, Sobreposicao } from '../../ui/componentes';
 
 interface Props {
   profissionais: Profissional[] | undefined;
@@ -57,6 +57,14 @@ export function GavetaIncluirNaFila({ profissionais, aoFechar, aoIncluir }: Prop
   const pronto = cpfCompleto(cpf) && (encontrado || digitar) && nome.trim().length >= 3 && soDigitos(fone).length >= 10
     && !!especialidade && !!desde && !!ate && desde <= ate;
 
+  const falta = !cpfCompleto(cpf) ? 'Digite o CPF do paciente.'
+    : busca.estado === 'buscando' ? 'Procurando o CPF no Cadastro…'
+    : nome.trim().length < 3 ? 'Falta o nome do paciente.'
+    : soDigitos(fone).length < 10 ? 'Falta o telefone do paciente.'
+    : !especialidade ? 'Escolha a especialidade.'
+    : desde > ate ? 'O período termina antes de começar.'
+    : null;
+
   const incluir = useMutation({
     mutationFn: () => agendamento.incluirNaFila({
       idPaciente: busca.estado === 'encontrado' ? busca.id : undefined,
@@ -77,8 +85,8 @@ export function GavetaIncluirNaFila({ profissionais, aoFechar, aoIncluir }: Prop
   };
 
   return (
-    <Sobreposicao lado titulo="Incluir na fila de espera" aoFechar={aoFechar} rodape={<>
-      <button type="button" className="botao botao--quieto" onClick={aoFechar}>Voltar</button>
+    <Sobreposicao lado titulo="Incluir na fila de espera" subtitulo="O paciente aparece como sugestão quando abrir um horário compatível." aoFechar={aoFechar} notaRodape={pronto ? null : falta} rodape={<>
+      <button type="button" className="botao botao--secundario" onClick={aoFechar}>Voltar</button>
       <button type="submit" form="incluir-fila" className="botao botao--primario" disabled={!pronto || incluir.isPending}>
         {incluir.isPending ? 'Incluindo…' : 'Incluir na fila'}
       </button>
@@ -96,19 +104,14 @@ export function GavetaIncluirNaFila({ profissionais, aoFechar, aoIncluir }: Prop
           </div>
           <div role="status" className="busca-cpf__resultado">
             {busca.estado === 'buscando' && <p className="nota">Procurando no Cadastro…</p>}
-            {encontrado && (
-              <div className="paciente-encontrado">
-                <CheckCircle2 size={20} aria-hidden="true" />
-                <div><p className="paciente-encontrado__nome">{nome}</p><p className="paciente-encontrado__fone">{fone}</p></div>
-              </div>
-            )}
-            {busca.estado === 'novo' && <p className="nota">CPF ainda não cadastrado. Preencha nome e telefone.</p>}
+            {encontrado && <PacienteEncontrado nome={nome} telefone={fone} />}
+            {busca.estado === 'novo' && <Aviso tom="info"><strong>Paciente novo.</strong> Preencha nome e telefone.</Aviso>}
             {busca.estado === 'indisponivel' && <Aviso tom="alerta">O Cadastro não respondeu. Preencha nome e telefone.</Aviso>}
           </div>
           {digitar && (
             <div className="formulario__linha">
               <Campo rotulo="Nome completo"><input value={nome} onChange={(e) => setNome(e.target.value)} autoComplete="off" required /></Campo>
-              <Campo rotulo="Telefone (WhatsApp)">
+              <Campo rotulo="Telefone (WhatsApp)" erro={erroTelefone(fone)}>
                 <input inputMode="tel" placeholder="(81) 90000-0000" value={fone} onChange={(e) => setFone(mascararTelefoneDigitado(e.target.value))} required />
               </Campo>
             </div>

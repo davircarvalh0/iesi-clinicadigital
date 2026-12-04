@@ -1,29 +1,29 @@
 import { useMutation } from '@tanstack/react-query';
-import { Pencil } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { motivo, statusDe, tipoDaFalha } from '../../api/cliente';
 import { cadastro } from '../../api/servicos';
 import type { Canal, PacienteDetalhado } from '../../api/tipos';
 import { hoje } from '../../dominio/datas';
-import { mascararTelefoneDigitado, soDigitos, telefone } from '../../dominio/documentos';
-import { Aviso, Campo } from '../../ui/componentes';
+import { cpfProtegido, mascararTelefoneDigitado, soDigitos, telefone } from '../../dominio/documentos';
+import { Aviso, Campo, TopoCartao } from '../../ui/componentes';
 import { NOME_CANAL } from './canais';
 
-export function SecaoContato({ paciente: p, aoSalvar }: { paciente: PacienteDetalhado; aoSalvar: () => Promise<unknown> }) {
-  const [editando, setEditando] = useState(false);
+/** O botão "Editar dados" fica no cabeçalho da ficha; aqui só o estado de edição. */
+export function SecaoContato({ paciente: p, aoSalvar, editando, setEditando }: {
+  paciente: PacienteDetalhado; aoSalvar: () => Promise<unknown>; editando: boolean; setEditando: (v: boolean) => void;
+}) {
   const [aviso, setAviso] = useState<{ tom: 'ok' | 'perigo' | 'alerta'; texto: string } | null>(null);
+  useEffect(() => { if (editando) setAviso(null); }, [editando]);
 
   return (
     <section className="bloco" aria-labelledby="titulo-contato">
-      <header className="bloco__topo">
-        <h2 id="titulo-contato" className="bloco__titulo">Contato e dados</h2>
-        {!editando && <button type="button" className="botao botao--quieto" onClick={() => { setAviso(null); setEditando(true); }}><Pencil size={15} aria-hidden="true" /> Editar</button>}
-      </header>
+      <TopoCartao titulo="Dados" id="titulo-contato" meta={`Revisão ${p.revisao}`} />
       {aviso && <Aviso tom={aviso.tom}>{aviso.texto}</Aviso>}
       {editando
         ? <Formulario paciente={p} aoCancelar={() => setEditando(false)} aoConcluir={async (resultado) => { setAviso(resultado); if (resultado.tom === 'ok') setEditando(false); await aoSalvar(); }} />
         : (
-          <dl className="dados">
+          <dl className="dados dados--duas">
+            <div><dt>CPF</dt><dd className="numeros">{cpfProtegido(p.cpf)}</dd></div>
             <div><dt>Telefone</dt><dd>{telefone(p.telefone)}</dd></div>
             <div><dt>E-mail</dt><dd>{p.email ?? <span className="nota">não informado</span>}</dd></div>
             <div><dt>Nascimento</dt><dd>{p.nascimento ? p.nascimento.slice(0, 10).split('-').reverse().join('/') : <span className="nota">não informado</span>}</dd></div>
@@ -78,7 +78,7 @@ function Formulario({ paciente: p, aoCancelar, aoConcluir }: { paciente: Pacient
         </select>
       </Campo>
       <div className="formulario__acoes">
-        <button type="button" className="botao botao--quieto" onClick={aoCancelar}>Descartar alterações</button>
+        <button type="button" className="botao botao--secundario" onClick={aoCancelar}>Descartar alterações</button>
         <button type="submit" className="botao botao--primario" disabled={salvar.isPending}>{salvar.isPending ? 'Salvando…' : 'Salvar dados'}</button>
       </div>
     </form>

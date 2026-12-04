@@ -3,7 +3,8 @@ import { useState } from 'react';
 import { motivo, statusDe } from '../../api/cliente';
 import { notificacao, saude, type NomeServico } from '../../api/servicos';
 import type { ErroNaFila } from '../../api/tipos';
-import { dataHora } from '../../dominio/datas';
+import { dataHora, horaSeg } from '../../dominio/datas';
+import { CheckCircle2, History } from 'lucide-react';
 import { Aviso, CabecalhoTela, Carregando, Confirmacao, Selo, Vazio } from '../../ui/componentes';
 
 const SERVICOS: { nome: NomeServico; rotulo: string; papel: string }[] = [
@@ -16,8 +17,8 @@ export function TelaOperacao() {
   return (
     <div className="tela">
       <CabecalhoTela titulo="Operação" descricao="Saúde dos serviços e eventos que falharam no processamento." />
-      <section className="bloco" aria-labelledby="titulo-saude">
-        <h2 id="titulo-saude" className="bloco__titulo">Serviços</h2>
+      <section aria-labelledby="titulo-saude">
+        <h2 id="titulo-saude" className="sr">Serviços</h2>
         <ul className="saude">
           {SERVICOS.map((s) => <LinhaSaude key={s.nome} {...s} />)}
         </ul>
@@ -30,10 +31,15 @@ export function TelaOperacao() {
 
 function LinhaSaude({ nome, rotulo, papel }: { nome: NomeServico; rotulo: string; papel: string }) {
   const leitura = useQuery({ queryKey: ['saude', nome], queryFn: ({ signal }) => saude(nome, signal), refetchInterval: 10_000, retry: false });
+  const verificado = leitura.errorUpdatedAt > leitura.dataUpdatedAt ? leitura.errorUpdatedAt : leitura.dataUpdatedAt;
   return (
     <li className="saude__item">
-      <div><strong>{rotulo}</strong><span className="nota">{papel}</span></div>
-      {leitura.isError ? <Selo tom="perigo">Sem resposta</Selo> : leitura.data?.status === 'ok' ? <Selo tom="ok">Respondendo</Selo> : <Selo>Consultando…</Selo>}
+      <div className="saude__topo">
+        <strong className="saude__nome">{rotulo}</strong>
+        {leitura.isError ? <Selo tom="perigo">Fora do ar</Selo> : leitura.data?.status === 'ok' ? <Selo tom="ok">Respondendo</Selo> : <Selo>Consultando…</Selo>}
+      </div>
+      <span className="saude__papel">{papel}</span>
+      <span className="saude__verificado">{verificado ? `Verificado ${horaSeg(verificado)}` : 'Verificando…'}</span>
     </li>
   );
 }
@@ -58,14 +64,16 @@ function FilaDeErros() {
 
   return (
     <section className="bloco" aria-labelledby="titulo-fila">
-      <h2 id="titulo-fila" className="bloco__titulo">Fila de erros da Notificação</h2>
-      <p className="nota">Eventos que falharam depois de todas as tentativas. Reprocessar mantém o identificador original, então um evento já aplicado não gera um segundo lembrete.</p>
+      <header className="bloco__cabeca">
+        <h2 id="titulo-fila" className="bloco__titulo">Fila de erros da Notificação</h2>
+        <p className="bloco__meta">Eventos que falharam depois de todas as tentativas. Reprocessar mantém o identificador original, então um evento já aplicado não gera um segundo lembrete.</p>
+      </header>
       {aviso && <Aviso tom={aviso.tom}>{aviso.texto}</Aviso>}
       {erros.isPending && <Carregando />}
       {erros.isError && (desligada(erros.error)
         ? <p className="nota">A inspeção da fila está desligada neste ambiente (OPERACAO_HABILITADA).</p>
         : <Aviso tom="perigo">Não foi possível consultar a fila: {motivo(erros.error)}.</Aviso>)}
-      {erros.data?.length === 0 && <Vazio titulo="Fila vazia">Nenhum evento falhou.</Vazio>}
+      {erros.data?.length === 0 && <Vazio icone={<CheckCircle2 size={22} />} titulo="Fila vazia">Nenhum evento falhou.</Vazio>}
       {!!erros.data?.length && (
         <div className="tabela-rolagem">
           <table className="tabela">
@@ -73,11 +81,15 @@ function FilaDeErros() {
             <tbody>
               {erros.data.map((e, i) => (
                 <tr key={`${e.idEvento ?? 'sem-id'}-${i}`}>
-                  <td><span className="tabela__principal">{e.tipo ?? 'Tipo desconhecido'}</span><code className="tabela__secundario">{e.idEvento ? `#${e.idEvento.slice(0, 8)}` : 'sem identificador'}</code></td>
-                  <td>{e.motivo}{e.jaProcessado && <span className="tabela__secundario">Já aplicado antes: reprocessar não repete o efeito.</span>}</td>
-                  <td>{e.tentativas}</td>
+                  <td><code className="tabela__codigo">{e.tipo ?? 'Tipo desconhecido'}</code><code className="tabela__secundario">{e.idEvento ? `#${e.idEvento.slice(0, 8)}` : 'sem identificador'}</code></td>
+                  <td data-rotulo="Motivo">
+                    <Selo tom="perigo">Falhou</Selo>
+                    <span className="tabela__motivo">{e.motivo}</span>
+                    {e.jaProcessado && <span className="tabela__secundario">Já aplicado antes: reprocessar não repete o efeito.</span>}
+                  </td>
+                  <td className="numeros" data-rotulo="Tentativas">{e.tentativas}</td>
                   <td className="tabela__acao">
-                    <button type="button" className="botao botao--secundario" disabled={!e.reprocessavel || !e.idEvento}
+                    <button type="button" className="botao botao--secundario botao--pequeno" disabled={!e.reprocessavel || !e.idEvento}
                       title={!e.reprocessavel ? 'Este evento não pode ser reprocessado (inválido ou sem identificador)' : undefined}
                       onClick={() => { setErroDialogo(null); setEscolhido(e); }}>Reprocessar</button>
                   </td>
@@ -106,7 +118,7 @@ function Historico() {
       <h2 id="titulo-historico" className="bloco__titulo">Reprocessamentos solicitados</h2>
       {historico.isPending && <Carregando />}
       {historico.isError && <Aviso tom="perigo">Não foi possível carregar: {motivo(historico.error)}.</Aviso>}
-      {historico.data?.length === 0 && <p className="nota">Nenhum reprocessamento ainda.</p>}
+      {historico.data?.length === 0 && <Vazio icone={<History size={22} />} titulo="Nenhum reprocessamento ainda">Quando alguém reprocessar um evento, ele aparece aqui com o nome e o resultado.</Vazio>}
       {!!historico.data?.length && (
         <ul className="lista-simples">
           {historico.data.map((h) => (
