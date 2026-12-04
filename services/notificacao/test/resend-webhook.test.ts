@@ -1,10 +1,23 @@
 import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
-import { describe, test } from 'node:test';
-import { assinaturaResendValida, extrairEventoResend } from '../src/webhooks/resend';
-import { transicaoWebhookEmail } from '../src/webhooks/servico';
+import { before, describe, test } from 'node:test';
 import { ErroHttp } from '../src/http/erros';
-import { validarReenvioComFalha } from '../src/lembretes/resolucao';
+
+const bancoTeste = process.env.TEST_DATABASE_URL;
+let webhook: typeof import('../src/webhooks/resend');
+let servicoWebhook: typeof import('../src/webhooks/servico');
+let resolucao: typeof import('../src/lembretes/resolucao');
+
+before(async () => {
+  // Essas importações inicializam o Prisma. Configure o banco de teste antes de carregar o cliente.
+  if (bancoTeste) {
+    process.env.DATABASE_URL = bancoTeste;
+    process.env.RABBITMQ_URL = 'amqp://localhost';
+  }
+  [webhook, servicoWebhook, resolucao] = await Promise.all([
+    import('../src/webhooks/resend'), import('../src/webhooks/servico'), import('../src/lembretes/resolucao'),
+  ]);
+});
 
 const SEGREDO_BRUTO = Buffer.from('segredo-teste-resend-webhook-12345');
 const SEGREDO = `whsec_${SEGREDO_BRUTO.toString('base64')}`;
@@ -19,6 +32,7 @@ describe('Resend webhook: verificação de assinatura Svix', () => {
   const corpo = Buffer.from(JSON.stringify({ type: 'email.delivered', created_at: '2026-12-04T15:00:00.000Z', data: { email_id: 're_123' } }));
 
   test('aceita assinatura v1 válida e lista com múltiplas assinaturas (rotação de segredo)', () => {
+    const { assinaturaResendValida } = webhook;
     const id = 'msg_01';
     const ts = String(agora - 30);
     const valida = assinar(id, ts, corpo.toString('utf8'));
@@ -27,6 +41,7 @@ describe('Resend webhook: verificação de assinatura Svix', () => {
   });
 
   test('recusa corpo adulterado, segredo errado, cabeçalho ausente ou timestamp expirado', () => {
+    const { assinaturaResendValida } = webhook;
     const id = 'msg_02';
     const ts = String(agora);
     const valida = assinar(id, ts, corpo.toString('utf8'));
@@ -41,6 +56,7 @@ describe('Resend webhook: verificação de assinatura Svix', () => {
 
 describe('Resend webhook: extração de evento e transições de estado', () => {
   test('extrai eventos de entrega e devolução sem expor e-mail do paciente no motivo', () => {
+    const { extrairEventoResend } = webhook;
     const entregue = extrairEventoResend({
       type: 'email.delivered',
       created_at: '2026-12-04T15:00:00.000Z',
@@ -69,6 +85,7 @@ describe('Resend webhook: extração de evento e transições de estado', () => 
   });
 
   test('regras de transição preservam devolução e atualizam entrega corretamente', () => {
+    const { transicaoWebhookEmail } = servicoWebhook;
     assert.equal(transicaoWebhookEmail('aceito_provedor', 'email.delivered')?.novoStatus, 'entregue');
     assert.equal(transicaoWebhookEmail('incerto', 'email.delivered')?.novoStatus, 'entregue');
     assert.equal(transicaoWebhookEmail('aceito_provedor', 'email.bounced')?.novoStatus, 'devolvido');
@@ -82,6 +99,7 @@ describe('Resend webhook: extração de evento e transições de estado', () => 
   });
 
   test('bloqueia reenvio de lembrete devolvido ou com falha quando a consulta foi cancelada', () => {
+    const { validarReenvioComFalha } = resolucao;
     const agora = new Date('2026-12-04T12:00:00Z');
     const futuro = new Date('2026-12-05T12:00:00Z');
     assert.throws(
@@ -96,10 +114,8 @@ describe('Resend webhook: extração de evento e transições de estado', () => 
   });
 });
 
-describe('Ciclo completo de lembretes por e-mail com banco', { skip: !process.env.TEST_DATABASE_URL }, () => {
+describe('Ciclo completo de lembretes por e-mail com banco', { skip: !bancoTeste }, () => {
   test('agendamento, retry com mesma Idempotency-Key, remarcação com nova chave, entrega, devolução e reenvio', async (t) => {
-    process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;
-    process.env.RABBITMQ_URL = 'amqp://localhost';
     const { prisma } = await import('../src/db');
     const { programar, reprogramar, cancelar } = await import('../src/lembretes/servico');
     const { iniciarRotinaEnvio } = await import('../src/envio/rotina-envio');
@@ -232,8 +248,6 @@ describe('Ciclo completo de lembretes por e-mail com banco', { skip: !process.en
   });
 
   test('webhook antecipado (antes da gravação do idExterno) fica pendente e é reaplicado ao salvar o aceite', async (t) => {
-    process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;
-    process.env.RABBITMQ_URL = 'amqp://localhost';
     const { prisma } = await import('../src/db');
     const { programar } = await import('../src/lembretes/servico');
     const { iniciarRotinaEnvio } = await import('../src/envio/rotina-envio');
@@ -313,8 +327,6 @@ describe('Ciclo completo de lembretes por e-mail com banco', { skip: !process.en
   });
 
   test('devolução após cancelamento preserva trilha e bloqueia reenvio na API (409)', async (t) => {
-    process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;
-    process.env.RABBITMQ_URL = 'amqp://localhost';
     const { prisma } = await import('../src/db');
     const { programar, cancelar } = await import('../src/lembretes/servico');
     const { iniciarRotinaEnvio } = await import('../src/envio/rotina-envio');
