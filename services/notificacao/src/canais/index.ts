@@ -2,15 +2,14 @@ import { config } from '../config';
 import type { CanalEnvio } from './canal-envio';
 import { CanalLog } from './canal-log';
 import { CanalWhatsApp } from './canal-whatsapp';
+import { CanalEmail } from './canal-email';
+import { descreverEnvio } from './configuracao-envio';
 
-export function criarCanalEnvio(): CanalEnvio {
-  if (config.canalEnvio === 'whatsapp') {
-    if (config.whatsapp.token && config.whatsapp.phoneNumberId) {
-      return new CanalWhatsApp(config.whatsapp);
-    }
-    console.warn('[canais] CANAL_ENVIO=whatsapp sem credenciais; usando envio simulado em log');
-  }
-  return new CanalLog();
+export function criarCanalEnvio({ canalEnvio, whatsapp, email }: Pick<typeof config, 'canalEnvio' | 'whatsapp'> & Partial<Pick<typeof config, 'email'>> = config): CanalEnvio {
+  const descricao = descreverEnvio({ canalEnvio, whatsapp, email });
+  console.log(`[canais] modo de envio ${descricao.modo}: ${descricao.motivo}`);
+  if (descricao.modo === 'simulado') return new CanalLog(canalEnvio === 'email' || canalEnvio === 'email_log' ? 'email' : 'whatsapp');
+  return canalEnvio === 'email' ? new CanalEmail(email!) : new CanalWhatsApp(whatsapp);
 }
 
 export type { CanalEnvio, MensagemLembrete } from './canal-envio';

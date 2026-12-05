@@ -101,6 +101,14 @@
       "arguments": {}
     },
     {
+      "source": "clinica.eventos",
+      "vhost": "/",
+      "destination": "agendamento.pacientes",
+      "destination_type": "queue",
+      "routing_key": "consulta.confirmada",
+      "arguments": {}
+    },
+    {
       "source": "clinica.eventos.erros",
       "vhost": "/",
       "destination": "agendamento.pacientes.erros",
@@ -146,6 +154,14 @@
       "destination": "notificacao.consultas",
       "destination_type": "queue",
       "routing_key": "paciente.atualizado",
+      "arguments": {}
+    },
+    {
+      "source": "clinica.eventos",
+      "vhost": "/",
+      "destination": "notificacao.consultas",
+      "destination_type": "queue",
+      "routing_key": "paciente.autorizacao_alterada",
       "arguments": {}
     }
   ]

@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ehPacienteAtualizado } from '@clinica/eventos';
-import { esquemaBusca, esquemaBuscaCpf, esquemaContato, esquemaPacienteAgendado } from '../src/validacao';
-import { mascaraCpf, mascaraTelefone } from '../../../apps/recepcao/src/formatacao';
+import { esquemaAutorizacao, esquemaBusca, esquemaBuscaCpf, esquemaContato, esquemaPacienteAgendado } from '../src/validacao';
+import { mascararCpfDigitado, mascararTelefoneDigitado } from '../../../apps/recepcao/src/dominio/documentos';
 
 test('contato normaliza máscara, permite remover e-mail e protege identidade/revisão', () => {
   assert.deepEqual(esquemaContato.parse({ telefone: '(81) 90000-0001', email: '', revisao: 1 }), {
@@ -25,9 +25,9 @@ test('busca tem limites, paginação e não confunde CPF mascarado com nome', ()
   for (const entrada of [{ pagina: 0 }, { tamanhoPagina: 101 }, { busca: 'a'.repeat(121) }]) {
     assert.equal(esquemaBusca.safeParse(entrada).success, false);
   }
-  assert.equal(mascaraCpf('00012345678'), '000.123.456-78');
-  assert.equal(mascaraTelefone('5581900000001'), '(81) 90000-0001');
-  assert.equal(mascaraTelefone('8130000001'), '(81) 3000-0001');
+  assert.equal(mascararCpfDigitado('00012345678'), '000.123.456-78');
+  assert.equal(mascararTelefoneDigitado('5581900000001'), '(81) 90000-0001');
+  assert.equal(mascararTelefoneDigitado('8130000001'), '(81) 3000-0001');
 });
 
 test('busca exata por CPF aceita máscara ou dígitos e rejeita buscas parciais', () => {
@@ -48,4 +48,19 @@ test('contratos rejeitam versões desconhecidas e payloads incompletos', () => {
     assert.equal(ehPacienteAtualizado(invalido), false);
   }
   assert.equal(esquemaPacienteAgendado.safeParse({ tipo: 'consulta.agendada', versao: 2 }).success, false);
+});
+
+test('US-14: autorização exige canal, situação e origem conhecidos; data e versão são do Cadastro', () => {
+  assert.deepEqual(esquemaAutorizacao.parse({ canal: 'whatsapp', situacao: 'revogado', origem: 'telefone' }), {
+    canal: 'whatsapp', situacao: 'revogado', origem: 'telefone',
+  });
+  for (const entrada of [
+    {},
+    { canal: 'whatsapp', situacao: 'autorizado' },
+    { canal: 'whatsapp', situacao: 'sem_registro', origem: 'presencial' },
+    { canal: 'fax', situacao: 'autorizado', origem: 'presencial' },
+    { canal: 'whatsapp', situacao: 'autorizado', origem: 'presencial', registradoEm: '2020-01-01' },
+  ]) assert.equal(esquemaAutorizacao.safeParse(entrada).success, false);
+  assert.equal(esquemaContato.parse({ revisao: 1, canalPreferido: null }).canalPreferido, null);
+  assert.equal(esquemaContato.safeParse({ revisao: 1, canalPreferido: 'fax' }).success, false);
 });

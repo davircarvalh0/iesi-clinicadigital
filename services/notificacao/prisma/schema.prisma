@@ -10,31 +10,71 @@ datasource db {
 
 enum StatusLembrete {
   programado
+  /// US-11: reservado pela rotina de envio enquanto o canal está sendo chamado.
+  enviando
   enviado
+  simulado
+  aceito_provedor
+  /// Entrega confirmada por webhook do Resend (email.delivered).
+  entregue
+  /// Devolução ou falha na entrega confirmada por webhook do Resend (email.bounced / email.failed).
+  devolvido
   falhou
   cancelado
+  /// Sem autorização de contato no canal (desconhecida ou revogada) no momento do envio.
+  bloqueado
+  /// US-15: a chamada ao WhatsApp pode ter chegado ao provedor, mas não houve confirmação. Não é repetida sozinha.
+  incerto
+}
+
+enum ModoEnvio {
+  simulado
+  real
+}
+
+enum CanalLembrete {
+  log
+  whatsapp
+  email
 }
 
 /// Cópia local dos dados de contato necessários ao envio (vindos do evento, sem conteúdo clínico).
 model Lembrete {
-  id             String         @id @default(uuid())
-  idConsulta     String         @unique @map("id_consulta")
-  pacienteNome   String         @map("paciente_nome")
-  pacienteCpf    String?        @map("paciente_cpf")
-  telefone       String
-  profissional   String
-  especialidade  String
-  inicioConsulta DateTime       @map("inicio_consulta") @db.Timestamptz(3)
-  enviarEm       DateTime       @map("enviar_em") @db.Timestamptz(3)
-  status         StatusLembrete @default(programado)
-  tentativas     Int            @default(0)
-  motivoFalha    String?        @map("motivo_falha")
-  enviadoEm      DateTime?      @map("enviado_em") @db.Timestamptz(3)
-  criadoEm       DateTime       @default(now()) @map("criado_em") @db.Timestamptz(3)
-  atualizadoEm   DateTime       @updatedAt @map("atualizado_em") @db.Timestamptz(3)
+  id                  String         @id @default(uuid())
+  idConsulta          String         @unique @map("id_consulta")
+  pacienteNome        String         @map("paciente_nome")
+  pacienteCpf         String?        @map("paciente_cpf")
+  telefone            String
+  profissional        String
+  especialidade       String
+  inicioConsulta      DateTime       @map("inicio_consulta") @db.Timestamptz(3)
+  enviarEm            DateTime       @map("enviar_em") @db.Timestamptz(3)
+  antecedenciaMinutos Int?           @map("antecedencia_minutos")
+  idEventoConsulta    String?        @map("id_evento_consulta")
+  status              StatusLembrete @default(programado)
+  tentativas          Int            @default(0)
+  motivoFalha         String?        @map("motivo_falha")
+  enviadoEm           DateTime?      @map("enviado_em") @db.Timestamptz(3)
+  entregueEm          DateTime?      @map("entregue_em") @db.Timestamptz(3)
+  devolvidoEm         DateTime?      @map("devolvido_em") @db.Timestamptz(3)
+  cicloReenvio        Int            @default(0) @map("ciclo_reenvio")
+  modoEnvio           ModoEnvio?     @map("modo_envio")
+  canalEnvio          CanalLembrete? @map("canal_envio")
+  idExterno           String?        @map("id_externo")
+  /// US-11: sequência do último evento de consulta aplicado; nulo quando só eventos sem sequência foram recebidos.
+  sequenciaAplicada   Int?           @map("sequencia_aplicada")
+  /// US-15: quando a recepção decidiu manter um envio incerto sem reenvio. Volta a nulo a cada novo resultado.
+  incertoResolvidoEm  DateTime?      @map("incerto_resolvido_em") @db.Timestamptz(3)
+  /// US-30: consulta cancelada depois do envio; respostas do paciente não a confirmam.
+  consultaCanceladaEm DateTime?      @map("consulta_cancelada_em") @db.Timestamptz(3)
+  tentativasEnvio     TentativaEnvio[]
+  resolucoes          ResolucaoEnvio[]
+  criadoEm            DateTime       @default(now()) @map("criado_em") @db.Timestamptz(3)
+  atualizadoEm        DateTime       @updatedAt @map("atualizado_em") @db.Timestamptz(3)
 
   @@index([status, enviarEm])
   @@index([pacienteCpf])
+  @@index([idExterno])
   @@map("lembretes")
 }
 
@@ -43,9 +83,26 @@ model ContatoPaciente {
   cpf      String @id
   nome     String
   telefone String
+  email    String?
   revisao  Int
 
   @@map("contatos_pacientes")
+}
+
+/// Cópia local da autorização de contato por CPF e canal, vinda de paciente.autorizacao_alterada.
+/// Só versão maior substitui a guardada. Sem linha, a autorização é desconhecida e o envio é bloqueado.
+model AutorizacaoContato {
+  cpf          String
+  canal        String
+  idPaciente   String   @map("id_paciente")
+  situacao     String
+  versao       Int
+  registradoEm DateTime @map("registrado_em") @db.Timestamptz(3)
+  recebidoEm   DateTime @default(now()) @map("recebido_em") @db.Timestamptz(3)
+
+  @@id([cpf, canal])
+  @@index([idPaciente])
+  @@map("autorizacoes_contato")
 }
 
 /// Idempotência do consumidor: cada id_evento é processado uma única vez.
@@ -67,6 +124,7 @@ model Atividade {
   ocorridoEm DateTime @default(now()) @map("ocorrido_em") @db.Timestamptz(3)
 
   @@index([ocorridoEm])
+  @@index([idConsulta, ocorridoEm])
   @@map("atividades")
 }
 
@@ -83,9 +141,118 @@ model Reprocessamento {
   tipo         String?
   idConsulta   String?                  @map("id_consulta")
   solicitante  String
+  idSolicitante String? @map("id_solicitante")
   resultado    ResultadoReprocessamento @default(solicitado)
   solicitadoEm DateTime                 @default(now()) @map("solicitado_em") @db.Timestamptz(3)
 
   @@index([idEvento])
   @@map("reprocessamentos")
+}
+
+enum ResultadoTentativa {
+  /// A tentativa foi registrada antes da chamada ao canal e ainda não tem desfecho gravado.
+  em_andamento
+  simulado
+  aceito_provedor
+  /// Entrega confirmada por webhook do Resend (email.delivered).
+  entregue
+  /// Devolução ou falha na entrega confirmada por webhook do Resend (email.bounced / email.failed).
+  devolvido
+  falhou
+  /// US-15: sem resposta do provedor depois do pedido (tempo esgotado, conexão cortada ou processo reiniciado).
+  indeterminado
+}
+
+/// US-13: cada chamada ao canal de envio, em ordem. Não guarda nome, CPF nem telefone.
+/// Sobrevive à remarcação (o lembrete zera os campos do resultado, a trilha fica).
+model TentativaEnvio {
+  id               String             @id @default(uuid())
+  idLembrete       String             @map("id_lembrete")
+  lembrete         Lembrete           @relation(fields: [idLembrete], references: [id], onDelete: Cascade)
+  idConsulta       String             @map("id_consulta")
+  /// Evento de consulta que programou ou remarcou o lembrete no momento da tentativa.
+  idEventoConsulta String?            @map("id_evento_consulta")
+  sequenciaConsulta Int?             @map("sequencia_consulta")
+  /// Número da tentativa dentro da programação atual (reinicia na remarcação, como `tentativas`).
+  numero           Int
+  canal            CanalLembrete
+  modo             ModoEnvio
+  resultado        ResultadoTentativa @default(em_andamento)
+  idExterno        String?            @map("id_externo")
+  motivo           String?
+  iniciadaEm       DateTime           @default(now()) @map("iniciada_em") @db.Timestamptz(3)
+  concluidaEm      DateTime?          @map("concluida_em") @db.Timestamptz(3)
+
+  @@index([idConsulta, iniciadaEm])
+  @@index([idLembrete])
+  @@map("tentativas_envio")
+}
+
+enum AcaoResolucao {
+  reenviar
+  manter_sem_reenvio
+}
+
+/// US-15: decisão da recepção sobre um envio incerto (quem, quando, o quê). Só recebe inserções.
+model ResolucaoEnvio {
+  id           String        @id @default(uuid())
+  idLembrete   String        @map("id_lembrete")
+  lembrete     Lembrete      @relation(fields: [idLembrete], references: [id], onDelete: Cascade)
+  idConsulta   String        @map("id_consulta")
+  acao         AcaoResolucao
+  solicitante  String
+  idSolicitante String? @map("id_solicitante")
+  registradaEm DateTime      @default(now()) @map("registrada_em") @db.Timestamptz(3)
+
+  @@index([idLembrete, registradaEm])
+  @@map("resolucoes_envio")
+}
+
+/// US-30: outbox da Notificação. O evento nasce na mesma transação que registra a resposta do paciente.
+model EventoSaida {
+  idEvento    String    @id @map("id_evento")
+  tipo        String
+  envelope    Json
+  criadoEm    DateTime  @default(now()) @map("criado_em") @db.Timestamptz(3)
+  publicadoEm DateTime? @map("publicado_em") @db.Timestamptz(3)
+
+  @@index([publicadoEm, criadoEm])
+  @@map("eventos_saida")
+}
+
+enum ResultadoResposta {
+  confirmada
+  nao_reconhecida
+  sem_consulta
+}
+
+/// US-30: respostas do paciente ao lembrete no WhatsApp. Idempotente pelo id da mensagem do provedor.
+/// Não guarda telefone nem o texto da mensagem: só o desfecho e a consulta afetada.
+model RespostaWhatsapp {
+  idMensagem String            @id @map("id_mensagem")
+  idConsulta String?           @map("id_consulta")
+  resultado  ResultadoResposta
+  recebidaEm DateTime          @map("recebida_em") @db.Timestamptz(3)
+  criadaEm   DateTime          @default(now()) @map("criada_em") @db.Timestamptz(3)
+
+  @@index([idConsulta])
+  @@map("respostas_whatsapp")
+}
+
+/// Eventos de webhook do Resend (entrega, devolução, atraso). Idempotente por svix-id.
+/// Se o evento chegar antes da gravação do id_externo no lembrete, fica pendente (aplicado_em = null)
+/// e é reaplicado assim que o aceite do envio é salvo. Não guarda e-mail nem conteúdo da mensagem.
+model EventoWebhookEmail {
+  idEvento   String    @id @map("id_evento")
+  idExterno  String    @map("id_externo")
+  tipo       String
+  motivo     String?
+  idConsulta String?   @map("id_consulta")
+  ocorridoEm DateTime  @map("ocorrido_em") @db.Timestamptz(3)
+  recebidoEm DateTime  @default(now()) @map("recebido_em") @db.Timestamptz(3)
+  aplicadoEm DateTime? @map("aplicado_em") @db.Timestamptz(3)
+
+  @@index([idExterno, aplicadoEm])
+  @@index([idConsulta])
+  @@map("eventos_webhook_email")
 }
